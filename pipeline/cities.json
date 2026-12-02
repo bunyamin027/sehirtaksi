@@ -51,7 +51,14 @@
       "Kızılay",
       "Kale",
       "Havaliman"
-    ]
+    ],
+    "bbox": [
+      32.7135,
+      39.813,
+      33.03,
+      40.145
+    ],
+    "comment": "Kutu kuzeydoğuya Esenboğa Havalimanı'na kadar uzatıldı."
   },
   "izmir": {
     "mustHavePois": [
@@ -59,6 +66,13 @@
       "Kemeraltı",
       "Kordon",
       "Havaliman"
-    ]
+    ],
+    "bbox": [
+      26.9909,
+      38.27,
+      27.2661,
+      38.5271
+    ],
+    "comment": "Kutu güneye Adnan Menderes Havalimanı'na kadar uzatıldı."
   }
 }
