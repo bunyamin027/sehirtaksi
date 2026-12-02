@@ -26,3 +26,21 @@ export function textTexture(text: string, w: number, h: number, bg: string, fg: 
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
+
+/** Gece pencere ışıkları: 4×4 pencerelik rastgele yanan/sönük desen (emissiveMap, tekrar 1/4). */
+export function litWindowTexture(): THREE.Texture {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512);
+  let seed = 12345;
+  const r = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+    if (r() < 0.45) continue;
+    const warm = r();
+    g.fillStyle = warm < 0.7 ? `rgb(255,${200 + Math.floor(r() * 40)},${120 + Math.floor(r() * 50)})` : 'rgb(200,225,255)';
+    g.fillRect(i * 128 + 32, j * 128 + 24, 64, 70);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(0.25, 0.25); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}

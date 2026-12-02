@@ -43,6 +43,13 @@ export class Router {
 
   nodeXY(i: number): [number, number] { return [this.g.nodes[i * 2], this.g.nodes[i * 2 + 1]]; }
 
+  /** Düğümden çıkılabilen kenarlar (tek yöne uyar). */
+  outgoing(node: number): { edge: number; fwd: boolean; to: number }[] {
+    const out = [];
+    for (let k = this.adjStart[node]; k < this.adjStart[node + 1]; k++) out.push({ edge: this.adjEdge[k], fwd: this.adjFwd[k] === 1, to: this.adjTo[k] });
+    return out;
+  }
+
   /** En yakın kenar noktası (yarıçap içinde). */
   nearestEdge(x: number, y: number, radius = 120): EdgeHit | null {
     let best: EdgeHit | null = null;

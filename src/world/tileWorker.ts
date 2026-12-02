@@ -15,6 +15,7 @@ export interface TileResult {
   roads?: MeshArrays; dashes?: MeshArrays; areas?: MeshArrays; walls?: MeshArrays; roofs?: MeshArrays;
   trees?: Float32Array;  // x, z, ölçek, renk indeksi
   tanks?: Float32Array;  // x, y, z, açı
+  lamps?: Float32Array;  // x, z, açı (direk yola bakar)
   col?: { bPts: Float32Array; bOff: Uint32Array; bBox: Float32Array; segs: Float32Array };
 }
 
@@ -215,11 +216,30 @@ function build(req: TileRequest, d: TileData): TileResult {
     }
   }
 
+  // Sokak lambaları: ana yollarda, sağ kaldırımda her ~35 m
+  const lamps: number[] = [];
+  for (const r of d.roads) {
+    if (r.cls > 5) continue;
+    const p = r.pts, off = r.w / 2 + 1.0;
+    let carry = 10;
+    for (let i = 0; i < p.length / 2 - 1; i++) {
+      const x0 = p[i * 2], y0 = p[i * 2 + 1], dx = p[i * 2 + 2] - x0, dy = p[i * 2 + 3] - y0, L = Math.hypot(dx, dy);
+      if (L < 0.5) continue;
+      const ux = dx / L, uy = dy / L;
+      let s = carry;
+      for (; s < L; s += 35) {
+        const x = x0 + ux * s + uy * off, y = y0 + uy * s - ux * off;
+        if (!inBuilding(x, y)) lamps.push(x, -y, Math.atan2(ux, -uy));
+      }
+      carry = s - L;
+    }
+  }
+
   return {
     id: req.id, tx: req.tx, ty: req.ty,
     roads: roads.out(), dashes: dash.out(), areas: areas.out(false, true),
     walls: walls.out(true, true), roofs: roofs.out(false, true),
-    trees: new Float32Array(trees), tanks: new Float32Array(tanks),
+    trees: new Float32Array(trees), tanks: new Float32Array(tanks), lamps: new Float32Array(lamps),
     col: { bPts: bPtsF, bOff: bOffU, bBox: bBoxF, segs: new Float32Array(segs) },
   };
 }
@@ -232,6 +252,7 @@ function transferables(r: TileResult): Transferable[] {
   }
   if (r.trees) out.push(r.trees.buffer);
   if (r.tanks) out.push(r.tanks.buffer);
+  if (r.lamps) out.push(r.lamps.buffer);
   if (r.col) out.push(r.col.bPts.buffer, r.col.bOff.buffer, r.col.bBox.buffer, r.col.segs.buffer);
   return out;
 }

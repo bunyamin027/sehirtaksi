@@ -11,6 +11,9 @@ import { Missions, JOB_INFO } from './game/missions';
 import { Router } from './game/router';
 import { load as loadSave } from './game/save';
 import { Beacon, GpsLine } from './world/markers';
+import { Traffic } from './game/traffic';
+import { Sky } from './world/sky';
+import { Sound } from './audio/sound';
 
 const CITY = new URLSearchParams(location.search).get('city') ?? 'gaziantep';
 const BASE = `${import.meta.env.BASE_URL}cities/${CITY}/`;
@@ -42,9 +45,9 @@ const VIEW = HIGH ? 1500 : 950;
 scene.fog = new THREE.Fog('#d3dfe9', VIEW * 0.35, VIEW * 0.95);
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.5, VIEW * 1.1);
 
-scene.add(new THREE.HemisphereLight('#d6e8ff', '#bfa983', 1.25));
+const hemi = new THREE.HemisphereLight('#d6e8ff', '#bfa983', 1.25);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff0d8', 2.6);
-const SUN_DIR = new THREE.Vector3(-0.55, 0.72, 0.42).normalize();
 if (HIGH) {
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -71,6 +74,19 @@ const hud = new Hud(manifest.pois);
 const car = new Car();
 const taxi = makeCar('#f5c400', true);
 scene.add(taxi);
+// farlar: gece açılır
+const headlight = new THREE.SpotLight('#fff4d6', 0, 70, 0.55, 0.5, 1.2);
+headlight.position.set(0, 0.9, 2.2); headlight.target.position.set(0, 0, 14);
+taxi.add(headlight, headlight.target);
+const beamMat = new THREE.MeshBasicMaterial({ color: '#fff3c8', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+const beam = new THREE.Mesh(new THREE.PlaneGeometry(6, 16).rotateX(-Math.PI / 2).translate(0, 0.35, 10.5), beamMat);
+taxi.add(beam);
+
+const sky = new Sky(scene, hemi, sun, renderer);
+const sound = new Sound();
+const unlockAudio = () => sound.unlock();
+addEventListener('pointerdown', unlockAudio); addEventListener('keydown', unlockAudio);
+input.onHorn = () => sound.horn();
 
 /** (x,y)'ye en yakın grafik kenarını bul; aracı o kenarın üstüne, kenar yönünde koy. */
 function placeOnRoad(x: number, y: number, maxCls = 9, avoid?: { x: number; y: number; r: number }) {
@@ -103,11 +119,24 @@ const gps = new GpsLine(scene);
 let missions: Missions;
 const ui = new MissionUi(() => missions.accept(), () => missions.decline());
 missions = new Missions(car, router, manifest.pois, loadSave(), ui, beacon, gps);
+missions.onEvent = ev => { if (ev === 'offer') sound.offer(); else if (ev === 'pickup') sound.ding(); else if (ev === 'paid') sound.cash(); };
+
+const traffic = new Traffic(scene, router, car, HIGH ? 60 : 28, HIGH ? 50 : 24);
+traffic.onHonk = (x, y) => sound.hornAt(Math.hypot(x - car.x, y - car.y));
+// çarpışma dünyası: binalar + trafik
+const world = {
+  solidAt: (x: number, y: number) => tiles.solidAt(x, y) || traffic.solidAt(x, y),
+  roadDistance: (x: number, y: number) => tiles.roadDistance(x, y),
+};
+let crashSeen = 0;
 addEventListener('keydown', e => {
   if (e.repeat) return;
   if (e.code === 'KeyE' || e.code === 'Enter') missions.accept();
   if (e.code === 'KeyQ') missions.decline();
   if (e.code === 'KeyX') missions.abandon();
+  if (e.code === 'KeyH') sound.horn();
+  if (e.code === 'KeyM') sound.setMuted(!sound.muted);
+  if (e.code === 'KeyN') sky.hour = (sky.hour + 3) % 24;
 });
 
 // ---------------------------------------------------------------- kamera
@@ -148,6 +177,7 @@ addEventListener('resize', () => {
 });
 
 // ---------------------------------------------------------------- döngü
+const clockEl = document.getElementById('clock')!;
 const STEP = 1 / 60;
 let acc = 0, last = performance.now(), tileTimer = 0, ready = false, minimapT = 0;
 tiles.update(car.x, car.y);
@@ -166,7 +196,9 @@ renderer.setAnimationLoop(() => {
   input.update();
   if (ready) {
     acc += dt;
-    while (acc >= STEP) { car.step(STEP, input, tiles); acc -= STEP; }
+    while (acc >= STEP) { car.step(STEP, input, world); acc -= STEP; }
+    traffic.update(dt);
+    if (car.crashes !== crashSeen) { crashSeen = car.crashes; sound.crash(car.lastImpact); }
     missions.update(dt);
   }
   beacon.update(now / 1000, taxi.position);
@@ -183,7 +215,14 @@ renderer.setAnimationLoop(() => {
   for (const w of wheels) w.children[0].rotation.x += car.speed * dt / 0.36;
 
   updateCamera(dt);
-  sun.position.copy(taxi.position).addScaledVector(SUN_DIR, 300);
+  sky.update(dt);
+  tiles.setNight(sky.night);
+  headlight.intensity = sky.night * 60;
+  beamMat.opacity = sky.night * 0.16;
+  traffic.lightMat.color.set(sky.night > 0.3 ? '#fff6c0' : '#d8d8cc');
+  sound.update(car.speed, input.throttle, input.handbrake && car.kmh > 15 ? 1 : Math.min(1, Math.abs(car.steer) * car.kmh / 60) * 0.6, sky.night);
+  clockEl.textContent = sky.clock;
+  sun.position.copy(taxi.position).addScaledVector(sky.sunDir, 300);
   sun.target.position.copy(taxi.position);
   ground.position.set(Math.round(car.x / 50) * 50, 0, -Math.round(car.y / 50) * 50);
 
@@ -197,4 +236,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // test / hata ayıklama için
-Object.assign(window, { __game: { car, tiles, renderer, camera, missions, router, scene } });
+Object.assign(window, { __game: { car, tiles, renderer, camera, missions, router, scene, traffic, sky, sound } });

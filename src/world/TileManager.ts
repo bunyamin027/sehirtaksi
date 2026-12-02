@@ -1,9 +1,10 @@
 // Araca yakın karoları yükler, uzaklaşanları boşaltır. Çarpışma ve yol sorguları da buradan.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Manifest } from './format';
 import { pointInPoly } from './format';
 import { landmarksFor } from './landmarks';
-import { windowTexture } from './textures';
+import { litWindowTexture, windowTexture } from './textures';
 import type { MeshArrays, TileRequest, TileResult } from './tileWorker';
 
 export interface TileCollision { bPts: Float32Array; bOff: Uint32Array; bBox: Float32Array; segs: Float32Array; circles: { x: number; y: number; r: number }[] }
@@ -24,6 +25,16 @@ export class TileManager {
   private trunkGeo = new THREE.CylinderGeometry(0.18, 0.25, 2.4, 6).translate(0, 1.2, 0);
   private crownGeo = new THREE.IcosahedronGeometry(1.9, 1).translate(0, 3.6, 0);
   private tankGeo = new THREE.CylinderGeometry(0.5, 0.5, 1.6, 8).rotateZ(Math.PI / 2).translate(0, 0.75, 0);
+  private poleGeo = (() => {
+    const pole = new THREE.CylinderGeometry(0.07, 0.1, 6.5, 6).translate(0, 3.25, 0);
+    const arm = new THREE.BoxGeometry(1.7, 0.08, 0.08).translate(0.85, 6.4, 0);
+    const head = new THREE.BoxGeometry(0.55, 0.12, 0.25).translate(1.6, 6.3, 0);
+    return mergeGeometries([pole.toNonIndexed(), arm.toNonIndexed(), head.toNonIndexed()]);
+  })();
+  private bulbGeo = new THREE.PlaneGeometry(0.45, 0.18).rotateX(Math.PI / 2).translate(1.6, 6.23, 0);
+  private poolGeo = new THREE.CircleGeometry(7, 20).rotateX(-Math.PI / 2).translate(2.5, 0.3, 0);
+  readonly lampMat = new THREE.MeshBasicMaterial({ color: '#555048' });
+  readonly poolMat = new THREE.MeshBasicMaterial({ color: '#ffcf7a', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
   shadows = true;
 
   constructor(private scene: THREE.Scene, private base: string, private manifest: Manifest, public radius = 1500, workerCount = 2) {
@@ -39,7 +50,9 @@ export class TileManager {
       roads: new THREE.MeshStandardMaterial({ color: '#56595e', roughness: 0.92 }),
       dashes: new THREE.MeshStandardMaterial({ color: '#f1f1ea', roughness: 0.8 }),
       areas: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
-      walls: new THREE.MeshStandardMaterial({ vertexColors: true, map: win, roughness: 0.85 }),
+      walls: new THREE.MeshStandardMaterial({ vertexColors: true, map: win, roughness: 0.85,
+        emissiveMap: litWindowTexture(), emissive: new THREE.Color('#ffd28a'), emissiveIntensity: 0 }),
+      pole: new THREE.MeshStandardMaterial({ color: '#4a4d52', roughness: 0.6, metalness: 0.4 }),
       roofs: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
       trunk: new THREE.MeshStandardMaterial({ color: '#6b5235' }),
       crown: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, flatShading: true }),
@@ -164,11 +177,32 @@ export class TileManager {
       tank.computeBoundingSphere();
       group.add(tank); disposables.push(tank);
     }
+    if (r.lamps && r.lamps.length) {
+      const n = r.lamps.length / 3;
+      const pole = new THREE.InstancedMesh(this.poleGeo, this.mats.pole, n);
+      const bulb = new THREE.InstancedMesh(this.bulbGeo, this.lampMat, n);
+      const pool = new THREE.InstancedMesh(this.poolGeo, this.poolMat, n);
+      const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
+      for (let i = 0; i < n; i++) {
+        q.setFromAxisAngle(up, r.lamps[i * 3 + 2]);
+        m4.compose(p.set(r.lamps[i * 3], 0, r.lamps[i * 3 + 1]), q, one);
+        pole.setMatrixAt(i, m4); bulb.setMatrixAt(i, m4); pool.setMatrixAt(i, m4);
+      }
+      pole.castShadow = this.shadows; pool.renderOrder = 1;
+      for (const m of [pole, bulb, pool]) { m.computeBoundingSphere(); group.add(m); disposables.push(m); }
+    }
     const lm = landmarksFor(this.poisByTile.get(k) ?? []);
     for (const o of lm.objects) group.add(o);
 
     this.scene.add(group);
     this.tiles.set(k, { group, disposables, col: { ...r.col!, circles: lm.circles } });
+  }
+
+  /** Gece oranı (0 gündüz … 1 gece): pencere ışıkları, lambalar. */
+  setNight(n: number) {
+    (this.mats.walls as THREE.MeshStandardMaterial).emissiveIntensity = n * 0.9;
+    this.lampMat.color.set(n > 0.3 ? '#fff1c4' : '#555048');
+    this.poolMat.opacity = n * 0.28;
   }
 
   private near(x: number, y: number, fn: (c: TileCollision) => boolean | void) {

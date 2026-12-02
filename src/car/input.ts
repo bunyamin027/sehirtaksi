@@ -8,6 +8,7 @@ export class Input implements Controls {
   onCamera?: () => void;
   onReset?: () => void;
   onQuality?: () => void;
+  onHorn?: () => void;
   readonly isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 
   constructor() {
@@ -25,11 +26,12 @@ export class Input implements Controls {
   /** Dokunmatik düğmeleri bağla: data-ctl="left|right|gas|brake|cam|reset" */
   bindTouch(root: HTMLElement) {
     root.querySelectorAll<HTMLElement>('[data-ctl]').forEach(el => {
-      const ctl = el.dataset.ctl as keyof typeof this.touch | 'cam' | 'reset';
+      const ctl = el.dataset.ctl as keyof typeof this.touch | 'cam' | 'reset' | 'horn';
       const set = (v: boolean) => (e: PointerEvent) => {
         e.preventDefault();
         if (ctl === 'cam') { if (v) this.onCamera?.(); return; }
         if (ctl === 'reset') { if (v) this.onReset?.(); return; }
+        if (ctl === 'horn') { if (v) this.onHorn?.(); return; }
         this.touch[ctl] = v; el.classList.toggle('on', v);
         if (v) el.setPointerCapture(e.pointerId);
       };

@@ -46,6 +46,7 @@ export class Missions {
   private rerouteCd = 0; private gpsCd = 0;
   private rand = Math.random;
   private streak = 0;
+  onEvent?: (e: 'offer' | 'pickup' | 'paid') => void;
 
   constructor(
     private car: Car, private router: Router, private pois: Poi[], private data: SaveData,
@@ -141,7 +142,7 @@ export class Missions {
         this.timer -= dt;
         if (this.timer <= 0) {
           this.job = this.makeJob();
-          if (this.job) { this.phase = 'offer'; this.timer = 25; this.view.offer(this.job); } else this.timer = 2;
+          if (this.job) { this.phase = 'offer'; this.timer = 25; this.view.offer(this.job); this.onEvent?.('offer'); } else this.timer = 2;
         }
         return;
       case 'offer':
@@ -192,7 +193,7 @@ export class Missions {
       this.stopT = 0;
       if (this.phase === 'pickup') {
         this.phase = 'dropoff';
-        this.view.toast(`Yolcu bindi → ${j.to.name}`);
+        this.view.toast(`Yolcu bindi → ${j.to.name}`); this.onEvent?.('pickup');
         this.setTarget();
       } else this.finish();
     }
@@ -221,6 +222,7 @@ export class Missions {
     this.clearTarget(); this.view.hideActive();
     this.view.done(j, { stars, total, fare: base, bonus, late, reasons, levelUp });
     this.view.wallet(this.data);
+    this.onEvent?.('paid');
     this.phase = 'done'; this.timer = 4;
     this.job = null;
   }
