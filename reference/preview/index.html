@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Şehir Taksi — konsept önizleme</title>
+<style>
+  @font-face { font-family: 'InterV'; src: local('Inter'); }
+  html, body { margin: 0; padding: 0; width: 1920px; height: 1080px; overflow: hidden; background: #000; font-family: 'Inter', sans-serif; }
+  #c { position: absolute; inset: 0; width: 1920px; height: 1080px; display: block; }
+  .ov { position: absolute; will-change: opacity, transform; }
+  /* city select */
+  #citySel { left: 90px; top: 150px; width: 470px; padding: 34px 34px 26px; border-radius: 34px;
+    background: rgba(18, 20, 26, 0.82); color: #fff; box-shadow: 0 30px 80px rgba(0,0,0,.35); }
+  #citySel h2 { margin: 0 0 6px; font-size: 22px; letter-spacing: 4px; font-weight: 600; color: #f7c600; }
+  #citySel h1 { margin: 0 0 24px; font-size: 44px; font-weight: 800; }
+  .city { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px; margin-bottom: 12px;
+    border-radius: 20px; background: rgba(255,255,255,.07); font-size: 30px; font-weight: 600; color: rgba(255,255,255,.55); }
+  .city small { font-size: 18px; font-weight: 600; letter-spacing: 1px; color: rgba(255,255,255,.45); }
+  .city.on { background: #f7c600; color: #15161a; }
+  .city.on small { color: #15161a; }
+  #tagline { left: 0; right: 0; bottom: 90px; text-align: center; color: #fff; font-size: 64px; font-weight: 800;
+    text-shadow: 0 6px 30px rgba(0,0,0,.55); letter-spacing: -1px; }
+  /* mission card */
+  #mission { left: 60px; top: 60px; width: 560px; padding: 26px 30px; border-radius: 28px; background: rgba(18,20,26,.86); color: #fff;
+    box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+  #mission .lbl { font-size: 18px; letter-spacing: 3px; color: #f7c600; font-weight: 700; margin-bottom: 14px; }
+  #mission .row { display: flex; align-items: center; gap: 16px; font-size: 27px; font-weight: 600; margin: 6px 0; }
+  .dot { width: 16px; height: 16px; border-radius: 50%; flex: none; }
+  #mission .meta { display: flex; gap: 14px; margin-top: 18px; }
+  .chip { padding: 10px 18px; border-radius: 14px; background: rgba(255,255,255,.1); font-size: 22px; font-weight: 700; }
+  .chip.y { background: #f7c600; color: #15161a; }
+  /* HUD */
+  #money { right: 60px; top: 60px; padding: 18px 30px; border-radius: 24px; background: rgba(18,20,26,.86); color: #fff; font-size: 40px; font-weight: 800; }
+  #money span { color: #f7c600; }
+  #timer { left: 50%; top: 60px; transform: translateX(-50%); padding: 14px 34px; border-radius: 22px; background: rgba(18,20,26,.86);
+    color: #fff; font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  #speedo { right: 60px; bottom: 50px; width: 250px; height: 250px; }
+  #mini { left: 60px; bottom: 50px; width: 280px; height: 280px; border-radius: 50%; overflow: hidden; border: 6px solid rgba(18,20,26,.9);
+    box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+  #mini canvas { width: 280px; height: 280px; display: block; }
+  /* arrival */
+  #done { left: 50%; top: 42%; transform: translate(-50%, -50%); text-align: center; color: #fff; }
+  #done .big { font-size: 150px; font-weight: 900; color: #f7c600; text-shadow: 0 10px 40px rgba(0,0,0,.5); letter-spacing: -3px; }
+  #done .sub { font-size: 40px; font-weight: 700; text-shadow: 0 4px 20px rgba(0,0,0,.6); }
+  #done .stars { font-size: 70px; color: #f7c600; letter-spacing: 14px; text-shadow: 0 4px 20px rgba(0,0,0,.5); }
+  /* notification */
+  #notif { left: 50%; top: 70px; width: 820px; margin-left: -410px; padding: 26px 30px; border-radius: 36px;
+    background: rgba(245,245,247,.92); display: flex; gap: 24px; align-items: center; box-shadow: 0 30px 80px rgba(0,0,0,.3); }
+  #notif .icon { width: 96px; height: 96px; border-radius: 24px; background: #f7c600; flex: none; display: flex; align-items: center; justify-content: center; }
+  #notif .t1 { display: flex; justify-content: space-between; font-size: 24px; color: #6b6b70; font-weight: 600; }
+  #notif .t2 { font-size: 32px; font-weight: 800; color: #111; margin-top: 4px; }
+  #notif .t3 { font-size: 27px; color: #333; margin-top: 4px; }
+  #notifCap { left: 0; right: 0; bottom: 90px; text-align: center; color: #fff; font-size: 54px; font-weight: 800; text-shadow: 0 6px 30px rgba(0,0,0,.55); }
+  /* end */
+  #end { inset: 0; background: rgba(14,15,19,.9); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #end .logo { width: 150px; height: 150px; border-radius: 38px; background: #f7c600; display: flex; align-items: center; justify-content: center; margin-bottom: 40px; }
+  #end h1 { margin: 0; font-size: 120px; font-weight: 900; letter-spacing: -3px; }
+  #end p { margin: 18px 0 0; font-size: 44px; font-weight: 600; color: rgba(255,255,255,.85); }
+  #end .y { color: #f7c600; }
+  #end .foot { position: absolute; bottom: 60px; font-size: 24px; color: rgba(255,255,255,.45); letter-spacing: 2px; }
+  #fade { inset: 0; background: #000; }
+  #credit { right: 24px; bottom: 12px; font-size: 16px; color: rgba(255,255,255,.7); text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+
+<div id="citySel" class="ov">
+  <h2>ŞEHİR TAKSİ</h2>
+  <h1>Şehrini seç</h1>
+  <div class="city on">Gaziantep <small>OYNA ▸</small></div>
+  <div class="city">İstanbul <small>YAKINDA</small></div>
+  <div class="city">Ankara <small>YAKINDA</small></div>
+  <div class="city">İzmir <small>YAKINDA</small></div>
+</div>
+<div id="tagline" class="ov">Gerçek şehir. Gerçek sokaklar.</div>
+
+<div id="mission" class="ov">
+  <div class="lbl">YENİ YOLCU</div>
+  <div class="row"><div class="dot" style="background:#3ccf7a"></div>Zeugma Mozaik Müzesi</div>
+  <div class="row"><div class="dot" style="background:#f7c600"></div>Gaziantep Kalesi</div>
+  <div class="meta"><div class="chip y">₺850</div><div class="chip">⏱ 05:00</div><div class="chip">★★★</div></div>
+</div>
+<div id="money" class="ov"><span>₺</span><b id="moneyV">12.450</b></div>
+<div id="timer" class="ov">05:00</div>
+<canvas id="speedo" class="ov" width="250" height="250"></canvas>
+<div id="mini" class="ov"><canvas id="miniC" width="280" height="280"></canvas></div>
+
+<div id="done" class="ov">
+  <div class="stars">★★★</div>
+  <div class="big">+₺850</div>
+  <div class="sub">Yolculuk tamamlandı · Gaziantep Kalesi</div>
+</div>
+
+<div id="notif" class="ov">
+  <div class="icon"><svg width="62" height="62" viewBox="0 0 64 64"><rect x="8" y="26" width="48" height="20" rx="6" fill="#15161a"/><path d="M16 26 L22 14 H42 L48 26Z" fill="#15161a"/><rect x="24" y="6" width="16" height="7" rx="2" fill="#15161a"/><circle cx="19" cy="48" r="6" fill="#15161a" stroke="#f7c600" stroke-width="3"/><circle cx="45" cy="48" r="6" fill="#15161a" stroke="#f7c600" stroke-width="3"/></svg></div>
+  <div style="flex:1">
+    <div class="t1"><span>ŞEHİR TAKSİ</span><span>şimdi</span></div>
+    <div class="t2">Bakırcılar Çarşısı'nda yolcu bekliyor</div>
+    <div class="t3">Ücret 3 kat · 2 saat içinde al!</div>
+  </div>
+</div>
+<div id="notifCap" class="ov">Yolcular seni bekliyor.</div>
+
+<div id="end" class="ov">
+  <div class="logo"><svg width="96" height="96" viewBox="0 0 64 64"><rect x="8" y="26" width="48" height="20" rx="6" fill="#15161a"/><path d="M16 26 L22 14 H42 L48 26Z" fill="#15161a"/><rect x="24" y="6" width="16" height="7" rx="2" fill="#15161a"/><circle cx="19" cy="48" r="6" fill="#15161a" stroke="#f7c600" stroke-width="3"/><circle cx="45" cy="48" r="6" fill="#15161a" stroke="#f7c600" stroke-width="3"/></svg></div>
+  <h1>ŞEHİR TAKSİ</h1>
+  <p><span class="y">Gaziantep</span>'te taksicisin.</p>
+  <p style="font-size:34px;color:rgba(255,255,255,.6)">Yeni şehirler güncellemelerle geliyor.</p>
+  <div class="foot">KONSEPT ÖNİZLEME · ÇALIŞMA ADI</div>
+</div>
+<div id="credit" class="ov">Konsept görsel · temsili şehir</div>
+<div id="fade" class="ov"></div>
+
+<script type="importmap">
+{ "imports": { "three": "./node_modules/three/build/three.module.js",
+               "three/addons/": "./node_modules/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const W = 1920, H = 1080;
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H, false);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+const SKY = new THREE.Color('#bfd8ef');
+scene.background = SKY;
+scene.fog = new THREE.Fog('#d3dfe9', 300, 1400);
+const camera = new THREE.PerspectiveCamera(50, W / H, 0.5, 5000);
+
+// ---------- seeded random ----------
+let seed = 20261201;
+const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+const rr = (a, b) => a + (b - a) * rnd();
+const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+
+// ---------- lights ----------
+const hemi = new THREE.HemisphereLight('#d6e8ff', '#bfa983', 1.25);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight('#fff0d8', 2.6);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+const sc = sun.shadow.camera; sc.left = -140; sc.right = 140; sc.top = 140; sc.bottom = -140; sc.near = 10; sc.far = 900;
+sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.4;
+scene.add(sun); scene.add(sun.target);
+const SUN_DIR = new THREE.Vector3(-0.55, 0.72, 0.42).normalize();
+
+// ---------- textures ----------
+await document.fonts.load('800 80px Inter');
+function windowTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 128, 128);
+  g.fillStyle = '#e9e9e9'; g.fillRect(0, 118, 128, 10);            // floor ledge
+  const gr = g.createLinearGradient(0, 24, 0, 96);
+  gr.addColorStop(0, '#5f7385'); gr.addColorStop(1, '#3b4855');
+  g.fillStyle = gr; g.fillRect(32, 24, 64, 70);                      // window
+  g.fillStyle = '#d7d7d7'; g.fillRect(62, 24, 4, 70); g.fillRect(28, 94, 72, 6);
+  g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(34, 26, 26, 30);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+function textTex(text, w, h, bg, fg, size) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  g.fillStyle = fg; g.font = `800 ${size}px Inter`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, w / 2, h / 2 + 2);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+const winT = windowTex();
+
+// ---------- city grid ----------
+const S = 60, ROAD = 14, BLK = S - ROAD, N = 13;   // blocks from -N..N-1
+const blockCenter = (i, j) => [i * S + S / 2, j * S + S / 2];
+
+const CASTLE = new THREE.Vector3(182, 0, -262);
+const MUSEUM_BLOCK = [-3, 0];   // block centre (-150, 30)
+
+// ground
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshStandardMaterial({ color: '#c8b48e', roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; ground.receiveShadow = true; scene.add(ground);
+const asphalt = new THREE.Mesh(new THREE.PlaneGeometry(2 * N * S + ROAD, 2 * N * S + ROAD), new THREE.MeshStandardMaterial({ color: '#56595e', roughness: 0.92 }));
+asphalt.rotation.x = -Math.PI / 2; asphalt.position.y = 0; asphalt.receiveShadow = true; scene.add(asphalt);
+
+const palette = ['#eadfca', '#e2d2b4', '#f1ebe0', '#d8c6a6', '#e9e4da', '#d6cbb8', '#efd9c0', '#e4d7c9'];
+const bGeoms = palette.map(() => []);
+const slabGeoms = [], roofGeoms = [], dashGeoms = [], panelGeoms = [];
+const treePos = [];
+const parked = [];
+
+function building(w, h, d, x, z, ci) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  const uv = g.attributes.uv;
+  for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) {
+    const idx = f * 4 + k; let u = uv.getX(idx), v = uv.getY(idx);
+    if (f === 0 || f === 1) { u *= d / 4.2; v *= h / 3.1; }
+    else if (f === 4 || f === 5) { u *= w / 4.2; v *= h / 3.1; }
+    else { u = 0.02; v = 0.5; }
+    uv.setXY(idx, u, v);
+  }
+  g.translate(x, h / 2 + 0.2, z);
+  bGeoms[ci].push(g);
+  // roof clutter: water tanks + solar heaters
+  const n = Math.floor(rr(0, 3));
+  for (let k = 0; k < n; k++) {
+    const rx = x + rr(-w / 3, w / 3), rz = z + rr(-d / 3, d / 3);
+    const p = new THREE.BoxGeometry(2.2, 0.15, 1.4); p.rotateX(-0.5); p.translate(rx, h + 0.2 + 0.9, rz); panelGeoms.push(p);
+    const t = new THREE.CylinderGeometry(0.5, 0.5, 1.6, 8); t.rotateZ(Math.PI / 2); t.translate(rx, h + 0.2 + 1.5, rz - 0.6); roofGeoms.push(t);
+  }
+  const par = new THREE.BoxGeometry(w + 0.3, 0.6, d + 0.3); par.translate(x, h + 0.5, z); roofGeoms.push(par);
+}
+
+const mosques = [[-1, -2], [2, 1], [-5, -4], [4, -6], [-7, 2]];
+const parks = new Set(['1,-2', '-2,-5', '5,2', '-6,-1', '0,4']);
+const isMosque = (i, j) => mosques.some(m => m[0] === i && m[1] === j);
+
+for (let i = -N; i < N; i++) for (let j = -N; j < N; j++) {
+  const [cx, cz] = blockCenter(i, j);
+  const slab = new THREE.BoxGeometry(BLK, 0.2, BLK); slab.translate(cx, 0.1, cz); slabGeoms.push(slab);
+  if (Math.hypot(cx - CASTLE.x, cz - CASTLE.z) < 95) continue;
+  if (i === MUSEUM_BLOCK[0] && j === MUSEUM_BLOCK[1]) continue;
+  const key = i + ',' + j;
+  // trees along the sidewalk
+  for (let s = -BLK / 2 + 4; s <= BLK / 2 - 4; s += 9) {
+    if (rnd() < 0.55) treePos.push([cx + s, cz - BLK / 2 + 1.6]);
+    if (rnd() < 0.55) treePos.push([cx + s, cz + BLK / 2 - 1.6]);
+    if (rnd() < 0.55) treePos.push([cx - BLK / 2 + 1.6, cz + s]);
+    if (rnd() < 0.55) treePos.push([cx + BLK / 2 - 1.6, cz + s]);
+  }
+  if (parks.has(key)) { for (let k = 0; k < 22; k++) treePos.push([cx + rr(-18, 18), cz + rr(-18, 18)]); continue; }
+  if (isMosque(i, j)) continue;
+  const dist = Math.hypot(cx, cz);
+  const hBase = dist < 500 ? [4, 9] : [3, 6];
+  const set = 3.2, dep = () => rr(12, 16);
+  // north & south sides: full width
+  for (const side of [-1, 1]) {
+    let x = cx - BLK / 2 + set;
+    const d = dep();
+    while (x < cx + BLK / 2 - set - 6) {
+      let w = rr(9, 15); w = Math.min(w, cx + BLK / 2 - set - x);
+      const fl = Math.floor(rr(hBase[0], hBase[1] + 1));
+      building(w - 0.4, fl * 3.1, d, x + w / 2, cz + side * (BLK / 2 - set - d / 2), Math.floor(rnd() * palette.length));
+      x += w;
+    }
+  }
+  for (const side of [-1, 1]) {
+    let z = cz - BLK / 2 + set + 16;
+    const d = dep();
+    while (z < cz + BLK / 2 - set - 16 - 4) {
+      let w = rr(8, 12); w = Math.min(w, cz + BLK / 2 - set - 16 - z);
+      const fl = Math.floor(rr(hBase[0], hBase[1] + 1));
+      building(d, fl * 3.1, w - 0.4, cx + side * (BLK / 2 - set - d / 2), z + w / 2, Math.floor(rnd() * palette.length));
+      z += w;
+    }
+  }
+}
+
+// lane dashes
+for (let k = -N; k <= N; k++) {
+  const c = k * S;
+  for (let s = -N * S; s < N * S; s += 8) {
+    const m = ((s % S) + S) % S; if (m < 10 || m > S - 10) continue;
+    const a = new THREE.PlaneGeometry(0.25, 3); a.rotateX(-Math.PI / 2); a.translate(c, 0.02, s); dashGeoms.push(a);
+    const b = new THREE.PlaneGeometry(3, 0.25); b.rotateX(-Math.PI / 2); b.translate(s, 0.02, c); dashGeoms.push(b);
+  }
+}
+
+const wallMats = palette.map(col => new THREE.MeshStandardMaterial({ color: col, map: winT, roughness: 0.85 }));
+bGeoms.forEach((arr, k) => { if (!arr.length) return; const m = new THREE.Mesh(mergeGeometries(arr), wallMats[k]); m.castShadow = m.receiveShadow = true; scene.add(m); });
+const addMerged = (arr, mat, cast = true) => { const m = new THREE.Mesh(mergeGeometries(arr), mat); m.castShadow = cast; m.receiveShadow = true; scene.add(m); return m; };
+addMerged(slabGeoms, new THREE.MeshStandardMaterial({ color: '#cfc8bb', roughness: 0.95 }), false);
+addMerged(roofGeoms, new THREE.MeshStandardMaterial({ color: '#d9d4cc', roughness: 0.9 }));
+addMerged(panelGeoms, new THREE.MeshStandardMaterial({ color: '#2c3d57', roughness: 0.3, metalness: 0.4 }));
+addMerged(dashGeoms, new THREE.MeshStandardMaterial({ color: '#f1f1ea', roughness: 0.8 }), false);
+
+// trees (instanced)
+{
+  const trunkG = new THREE.CylinderGeometry(0.18, 0.25, 2.4, 6); trunkG.translate(0, 1.2, 0);
+  const crownG = new THREE.IcosahedronGeometry(1.9, 1); crownG.translate(0, 3.6, 0);
+  const trunk = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ color: '#6b5235' }), treePos.length);
+  const crown = new THREE.InstancedMesh(crownG, new THREE.MeshStandardMaterial({ color: '#6f8f3e', roughness: 0.9, flatShading: true }), treePos.length);
+  const m4 = new THREE.Matrix4(), col = new THREE.Color();
+  treePos.forEach(([x, z], k) => {
+    const s = rr(0.8, 1.25);
+    m4.makeScale(s, s, s).setPosition(x, 0.2, z); trunk.setMatrixAt(k, m4); crown.setMatrixAt(k, m4);
+    crown.setColorAt(k, col.set(pick(['#6f8f3e', '#5f8236', '#7d9a47', '#86a04f'])));
+  });
+  crown.castShadow = trunk.castShadow = true; crown.receiveShadow = true;
+  scene.add(trunk, crown);
+}
+
+// mosques
+const stone = new THREE.MeshStandardMaterial({ color: '#e7dcc6', roughness: 0.85 });
+const leadDome = new THREE.MeshStandardMaterial({ color: '#8d9aa3', roughness: 0.45, metalness: 0.3 });
+for (const [i, j] of mosques) {
+  const [cx, cz] = blockCenter(i, j);
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(24, 11, 24), stone); body.position.y = 5.7;
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 3, 24), stone); drum.position.y = 12.7;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(9, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), leadDome); dome.position.y = 14.2;
+  g.add(body, drum, dome);
+  for (const s of [-1, 1]) {
+    const min = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 30, 12), stone); min.position.set(s * 14, 15, -14);
+    const bal = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 0.6, 12), stone); bal.position.set(s * 14, 24, -14);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(1.2, 6, 12), leadDome); cap.position.set(s * 14, 33, -14);
+    g.add(min, bal, cap);
+  }
+  g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+  g.position.set(cx, 0.2, cz); scene.add(g);
+}
+
+// castle on its mound
+{
+  const g = new THREE.Group();
+  const mound = new THREE.Mesh(new THREE.CylinderGeometry(50, 64, 24, 40), new THREE.MeshStandardMaterial({ color: '#b59a6c', roughness: 1 }));
+  mound.position.y = 12;
+  const wallM = new THREE.MeshStandardMaterial({ color: '#c2a777', roughness: 0.95 });
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(44, 46, 14, 48, 1, true), wallM); wall.position.y = 31; wall.material.side = THREE.DoubleSide;
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(44, 44, 1, 48), new THREE.MeshStandardMaterial({ color: '#a99068' })); top.position.y = 24.5;
+  g.add(mound, wall, top);
+  for (let k = 0; k < 14; k++) {
+    const a = k / 14 * Math.PI * 2;
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.8, 19, 16), wallM);
+    t.position.set(Math.cos(a) * 45, 33, Math.sin(a) * 45);
+    g.add(t);
+    for (let q = 0; q < 6; q++) {
+      const b = q / 6 * Math.PI * 2;
+      const mer = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, 1.4), wallM);
+      mer.position.set(Math.cos(a) * 45 + Math.cos(b) * 4.8, 43.3, Math.sin(a) * 45 + Math.sin(b) * 4.8);
+      g.add(mer);
+    }
+  }
+  // ramp / bridge to gate (south)
+  const ramp = new THREE.Mesh(new THREE.BoxGeometry(9, 2, 40), wallM); ramp.position.set(0, 13, 56); ramp.rotation.x = 0.55;
+  g.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+  g.position.copy(CASTLE); scene.add(g);
+}
+
+// museum
+{
+  const [cx, cz] = blockCenter(...MUSEUM_BLOCK);
+  const g = new THREE.Group();
+  const m1 = new THREE.Mesh(new THREE.BoxGeometry(40, 13, 30), new THREE.MeshStandardMaterial({ color: '#ece6da', roughness: 0.7 }));
+  m1.position.y = 6.7;
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(30, 7, 0.4), new THREE.MeshStandardMaterial({ color: '#3d5366', roughness: 0.15, metalness: 0.6 }));
+  glass.position.set(0, 4.2, -15.1);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(30, 3.2), new THREE.MeshBasicMaterial({ map: textTex('ZEUGMA MOZAİK MÜZESİ', 1600, 170, '#ece6da', '#3a3a3a', 104), toneMapped: false }));
+  sign.position.set(0, 10.4, -15.05); sign.rotation.y = Math.PI;
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(32, 0.5, 3), new THREE.MeshStandardMaterial({ color: '#9a7a55' }));
+  canopy.position.set(0, 8, -16.5);
+  g.add(m1, glass, sign, canopy);
+  g.traverse(o => { if (o.isMesh && o !== sign) { o.castShadow = o.receiveShadow = true; } });
+  g.position.set(cx, 0.2, cz); scene.add(g);
+}
+
+// ---------- cars ----------
+function makeCar(color, taxi = false) {
+  const g = new THREE.Group();
+  const bodyM = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.25 });
+  const glassM = new THREE.MeshStandardMaterial({ color: '#1d2630', roughness: 0.1, metalness: 0.6 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.75, 4.5), bodyM); body.position.y = 0.72;
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.62, 2.3), glassM); cab.position.set(0, 1.38, -0.1);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 2.0), bodyM); roof.position.set(0, 1.72, -0.1);
+  g.add(body, cab, roof);
+  const wheelG = new THREE.CylinderGeometry(0.36, 0.36, 0.3, 14); wheelG.rotateZ(Math.PI / 2);
+  const wheelM = new THREE.MeshStandardMaterial({ color: '#1a1a1a', roughness: 0.8 });
+  for (const [x, z] of [[-0.86, 1.4], [0.86, 1.4], [-0.86, -1.45], [0.86, -1.45]]) { const w = new THREE.Mesh(wheelG, wheelM); w.position.set(x, 0.36, z); g.add(w); }
+  const lightM = new THREE.MeshBasicMaterial({ color: '#fffbe8' });
+  const tailM = new THREE.MeshBasicMaterial({ color: '#c0221c' });
+  for (const s of [-1, 1]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.16, 0.05), lightM); hl.position.set(s * 0.6, 0.85, 2.26); g.add(hl);
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.16, 0.05), tailM); tl.position.set(s * 0.6, 0.88, -2.26); g.add(tl);
+  }
+  if (taxi) {
+    const st = textTex('TAKSİ', 256, 64, '#141414', '#ffd21a', 46);
+    const signM = [new THREE.MeshStandardMaterial({ color: '#141414' }), new THREE.MeshStandardMaterial({ color: '#141414' }),
+      new THREE.MeshStandardMaterial({ color: '#141414' }), new THREE.MeshStandardMaterial({ color: '#141414' }),
+      new THREE.MeshBasicMaterial({ map: st, toneMapped: false }), new THREE.MeshBasicMaterial({ map: st, toneMapped: false })];
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.32, 0.3), signM); sign.rotation.y = Math.PI / 2; sign.position.set(0, 1.92, -0.1);
+    sign.rotation.y = 0; g.add(sign);
+    // checker stripe
+    const c = document.createElement('canvas'); c.width = 256; c.height = 16; const gg = c.getContext('2d');
+    for (let k = 0; k < 32; k++) for (let r = 0; r < 2; r++) { gg.fillStyle = (k + r) % 2 ? '#111' : '#f7c600'; gg.fillRect(k * 8, r * 8, 8, 8); }
+    const ct = new THREE.CanvasTexture(c); ct.colorSpace = THREE.SRGBColorSpace;
+    for (const s of [-1, 1]) {
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.2), new THREE.MeshStandardMaterial({ map: ct }));
+      strip.position.set(s * 0.93, 0.78, 0); strip.rotation.y = s * Math.PI / 2; g.add(strip);
+    }
+  }
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return g;
+}
+const taxi = makeCar('#f5c400', true); scene.add(taxi);
+const carCols = ['#e9e9e9', '#2b2f36', '#8b939b', '#b8231f', '#1f3f73', '#f2f2f2', '#5a5f66', '#7a1f1f', '#d9d9d9', '#2f5a3a'];
+
+// ---------- taxi route ----------
+function roundedPath(pts, r) {
+  const out = [];
+  out.push(pts[0].clone());
+  for (let k = 1; k < pts.length - 1; k++) {
+    const a = pts[k - 1], b = pts[k], c = pts[k + 1];
+    const din = b.clone().sub(a).normalize(), dout = c.clone().sub(b).normalize();
+    const p0 = b.clone().addScaledVector(din, -r), p2 = b.clone().addScaledVector(dout, r);
+    out.push(p0);
+    for (let s = 1; s < 16; s++) { const t = s / 16; const q = p0.clone().multiplyScalar((1 - t) ** 2).addScaledVector(b, 2 * t * (1 - t)).addScaledVector(p2, t * t); out.push(q); }
+    out.push(p2);
+  }
+  out.push(pts[pts.length - 1].clone());
+  // resample uniformly
+  const L = [0]; for (let k = 1; k < out.length; k++) L.push(L[k - 1] + out[k].distanceTo(out[k - 1]));
+  return { pts: out, L, total: L[L.length - 1] };
+}
+const V = (x, z) => new THREE.Vector3(x, 0.2, z);
+const corners = [V(-175, 4), V(4, 4), V(4, -176), V(126, -176)];
+const route = roundedPath(corners, 11);
+function at(s) {
+  s = Math.max(0, Math.min(route.total - 0.001, s));
+  let lo = 0, hi = route.L.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (route.L[m] <= s) lo = m; else hi = m; }
+  const t = (s - route.L[lo]) / (route.L[hi] - route.L[lo]);
+  const p = route.pts[lo].clone().lerp(route.pts[hi], t);
+  const d = route.pts[hi].clone().sub(route.pts[lo]).normalize();
+  return { p, d };
+}
+const S0 = 25;                        // taxi waits in front of museum
+const SEND = route.total - 4;
+const cornerS = [179 - 11 + 8.6, 179 + 180 - 11 + 8.6 + 8];   // approx corner mid-points
+// speed shape over s
+function vShape(s) {
+  let v = 1;
+  for (const c of cornerS) { const d = Math.abs(s - c); if (d < 34) v = Math.min(v, 0.42 + 0.58 * Math.min(1, Math.max(0, (d - 9) / 25))); }
+  const a = s - S0, b = SEND - s;
+  v = Math.min(v, Math.sqrt(Math.max(0.0004, a / 60)), Math.sqrt(Math.max(0.0004, b / 70)));
+  return Math.max(0.03, v);
+}
+const T_DRIVE0 = 7.6, T_DRIVE1 = 21.0;
+const table = []; { let t = 0; for (let s = S0; s <= SEND; s += 0.25) { table.push([t, s]); t += 0.25 / vShape(s + 0.125); } }
+const tShape = table[table.length - 1][0];
+const vScale = tShape / (T_DRIVE1 - T_DRIVE0);
+function sAt(time) {
+  if (time <= T_DRIVE0) return S0;
+  if (time >= T_DRIVE1) return SEND;
+  const ts = (time - T_DRIVE0) * vScale;
+  let lo = 0, hi = table.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (table[m][0] <= ts) lo = m; else hi = m; }
+  const f = (ts - table[lo][0]) / ((table[hi][0] - table[lo][0]) || 1);
+  return table[lo][1] + (table[hi][1] - table[lo][1]) * f;
+}
+
+// parked cars along curbs (away from intersections)
+const onRoute = (x, z) => false;
+for (let k = 0; k < 260; k++) {
+  const horiz = rnd() < 0.5;
+  const line = Math.floor(rr(-8, 8)) * S;
+  let along = rr(-8 * S, 8 * S);
+  const m = ((along % S) + S) % S; if (m < 14 || m > S - 14) continue;
+  const side = rnd() < 0.5 ? -1 : 1;
+  const car = makeCar(pick(carCols));
+  if (horiz) { car.position.set(along, 0, line + side * 5.9); car.rotation.y = Math.PI / 2 * (side > 0 ? 1 : -1); }
+  else { car.position.set(line + side * 5.9, 0, along); car.rotation.y = side > 0 ? Math.PI : 0; }
+  // keep clear of taxi lane positions
+  let ok = true;
+  for (let s = 0; s < route.total; s += 3) { if (at(s).p.distanceTo(car.position) < 3.6) { ok = false; break; } }
+  if (car.position.distanceTo(CASTLE) < 90) ok = false;
+  const [mx, mz] = blockCenter(...MUSEUM_BLOCK); if (Math.abs(car.position.x - mx) < 40 && car.position.z < 12 && car.position.z > -2) ok = false;
+  if (ok) scene.add(car);
+}
+
+// moving traffic: oncoming lanes on route roads + far roads
+const movers = [];
+function addMover(axis, line, dir, phase, speed) {
+  const car = makeCar(pick(carCols)); scene.add(car);
+  movers.push({ car, axis, line, dir, phase, speed });
+}
+for (let k = 0; k < 6; k++) addMover('x', -4, -1, k * 70 + 20, 11);       // on z=0 road, west-bound
+for (let k = 0; k < 5; k++) addMover('z', -4, 1, k * 80 + 30, 10);        // on x=0 road, south-bound
+for (let k = 0; k < 5; k++) addMover('x', -184, -1, k * 75 + 50, 10);     // on z=-180 road, west-bound
+for (const line of [-360, -240, 120, 240, 360]) for (let k = 0; k < 4; k++) addMover('x', line + (k % 2 ? 4 : -4), k % 2 ? 1 : -1, k * 190 + rr(0, 80), rr(9, 13));
+for (const line of [-300, -180, 180, 300]) for (let k = 0; k < 4; k++) addMover('z', line + (k % 2 ? -4 : 4), k % 2 ? -1 : 1, k * 190 + rr(0, 80), rr(9, 13));
+function updateMovers(t) {
+  const span = 2 * N * S;
+  for (const m of movers) {
+    let a = (m.phase + m.dir * m.speed * t);
+    a = ((a + span / 2) % span + span) % span - span / 2;
+    if (m.axis === 'x') { m.car.position.set(a, 0, m.line); m.car.rotation.y = m.dir > 0 ? Math.PI / 2 : -Math.PI / 2; }
+    else { m.car.position.set(m.line, 0, a); m.car.rotation.y = m.dir > 0 ? 0 : Math.PI; }
+  }
+}
+
+// start pin above the museum
+const pin = new THREE.Group();
+{
+  const pm = new THREE.MeshBasicMaterial({ color: '#f7c600', toneMapped: false });
+  const head = new THREE.Mesh(new THREE.SphereGeometry(9, 24, 16), pm); head.position.y = 34;
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(7.6, 22, 24), pm); tip.rotation.x = Math.PI; tip.position.y = 21;
+  const hole = new THREE.Mesh(new THREE.SphereGeometry(3.6, 16, 12), new THREE.MeshBasicMaterial({ color: '#15161a' })); hole.position.set(0, 34, 0); hole.scale.set(1, 1, 1.0);
+  pin.add(head, tip, hole);
+}
+scene.add(pin);
+
+// ---------- helpers ----------
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const ease = x => { x = clamp01(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const seg = (t, a, b) => clamp01((t - a) / (b - a));
+const $ = id => document.getElementById(id);
+function show(id, o, dy = 0, sc = 1) { const e = $(id); e.style.opacity = o; e.style.display = o <= 0.001 ? 'none' : ((id === 'notif' || id === 'end') ? 'flex' : 'block');
+  const base = id === 'timer' ? 'translateX(-50%) ' : id === 'done' ? 'translate(-50%,-50%) ' : '';
+  e.style.transform = `${base}translateY(${dy}px) scale(${sc})`; }
+function inout(t, a, b, fi = 0.45, fo = 0.45) { return Math.min(seg(t, a, a + fi), 1 - seg(t, b - fo, b)); }
+
+// speedometer + minimap drawing
+const spC = $('speedo').getContext('2d');
+function drawSpeed(kmh) {
+  const g = spC; g.clearRect(0, 0, 250, 250);
+  g.beginPath(); g.arc(125, 125, 118, 0, Math.PI * 2); g.fillStyle = 'rgba(18,20,26,.86)'; g.fill();
+  const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
+  g.lineWidth = 14; g.lineCap = 'round';
+  g.beginPath(); g.arc(125, 125, 92, a0, a1); g.strokeStyle = 'rgba(255,255,255,.12)'; g.stroke();
+  g.beginPath(); g.arc(125, 125, 92, a0, a0 + (a1 - a0) * Math.min(1, kmh / 140)); g.strokeStyle = '#f7c600'; g.stroke();
+  g.fillStyle = '#fff'; g.font = '800 72px Inter'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(String(Math.round(kmh)), 125, 118);
+  g.font = '700 22px Inter'; g.fillStyle = 'rgba(255,255,255,.6)'; g.fillText('km/sa', 125, 168);
+}
+const mC = $('miniC').getContext('2d');
+function drawMini(p, d, sNow) {
+  const g = mC, R = 140, sc = 0.62; g.save(); g.clearRect(0, 0, 280, 280);
+  g.fillStyle = '#e8e2d6'; g.fillRect(0, 0, 280, 280);
+  const rot = -Math.PI / 2 - Math.atan2(d.z, d.x);   // travel direction points up
+  g.translate(R, R + 40); g.rotate(rot); g.scale(sc, sc); g.translate(-p.x, -p.z);
+  g.strokeStyle = '#ffffff'; g.lineWidth = ROAD;
+  for (let k = -N; k <= N; k++) { g.beginPath(); g.moveTo(k * S, -N * S); g.lineTo(k * S, N * S); g.stroke(); g.beginPath(); g.moveTo(-N * S, k * S); g.lineTo(N * S, k * S); g.stroke(); }
+  g.fillStyle = '#c9b28a'; g.beginPath(); g.arc(CASTLE.x, CASTLE.z, 60, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#f7c600'; g.lineWidth = 7; g.beginPath();
+  let first = true; for (let s = sNow; s <= SEND; s += 2) { const q = at(s).p; if (first) { g.moveTo(q.x, q.z); first = false; } else g.lineTo(q.x, q.z); } g.stroke();
+  const e = at(SEND).p; g.fillStyle = '#e0352b'; g.beginPath(); g.arc(e.x, e.z, 9, 0, Math.PI * 2); g.fill();
+  g.restore();
+  g.fillStyle = '#15161a'; g.beginPath(); g.moveTo(R, R + 40 - 16); g.lineTo(R - 11, R + 40 + 12); g.lineTo(R + 11, R + 40 + 12); g.closePath(); g.fill();
+  g.strokeStyle = '#f7c600'; g.lineWidth = 3; g.stroke();
+}
+
+// ---------- camera poses ----------
+function look(pos, tgt) { return { pos, tgt }; }
+function lerpPose(a, b, k) { return look(a.pos.clone().lerp(b.pos, k), a.tgt.clone().lerp(b.tgt, k)); }
+function chasePose(s) {
+  const c = at(s - 12).p, cur = at(s);
+  const pos = c.clone().add(new THREE.Vector3(0, 5.2, 0));
+  const ahead = at(s + 10).p;
+  const tgt = cur.p.clone().lerp(ahead, 0.35).add(new THREE.Vector3(0, 1.4, 0));
+  return look(pos, tgt);
+}
+const startP = at(S0).p;
+function aerialPose(t) {
+  const a = -1.15 + t * 0.04;
+  const pos = startP.clone().add(new THREE.Vector3(Math.sin(a) * 280, 500 - t * 20, Math.cos(a) * 280));
+  return look(pos, startP.clone().add(new THREE.Vector3(30, 0, -30)));
+}
+const endP = at(SEND).p;
+function orbitPose(t) {
+  const pos = endP.clone().add(new THREE.Vector3(-21 + t * 1.6, 5 + t * 1.2, 4));
+  const tgt = endP.clone().add(new THREE.Vector3(8, 3 + t * 2.2, -10));
+  return look(pos, tgt);
+}
+function highPose(t) {
+  const a = 0.9 + t * 0.04;
+  const pos = CASTLE.clone().add(new THREE.Vector3(Math.sin(a) * 330, 230, Math.cos(a) * 330));
+  return look(pos, CASTLE.clone().add(new THREE.Vector3(-40, 10, 40)));
+}
+
+function poseAt(t) {
+  if (t < 3.8) return aerialPose(t);
+  if (t < T_DRIVE0) { const k = ease(seg(t, 3.8, T_DRIVE0)); return lerpPose(aerialPose(t), chasePose(sAt(t)), k); }
+  if (t < 21.0) return chasePose(sAt(t));
+  if (t < 24.6) { const k = ease(seg(t, 21.0, 22.6)); return lerpPose(chasePose(SEND), orbitPose(t - 21), k); }
+  const k = ease(seg(t, 24.6, 27.4)); return lerpPose(orbitPose(t - 21), highPose(t - 24.6), k);
+}
+
+// ---------- frame ----------
+const fmt = n => n.toLocaleString('tr-TR');
+window.setTime = (t) => {
+  const s = sAt(t), st = at(s);
+  taxi.position.copy(st.p).setY(0);
+  taxi.rotation.y = Math.atan2(st.d.x, st.d.z);
+  updateMovers(t);
+
+  pin.visible = t < 6;
+  const ps = 1 - ease(seg(t, 4.2, 5.6));
+  pin.scale.setScalar(Math.max(0.001, ps) * 1.0);
+  pin.position.copy(startP).add(new THREE.Vector3(0, 6 + Math.sin(t * 3) * 2.5, 0));
+
+  const pose = poseAt(t);
+  camera.position.copy(pose.pos); camera.lookAt(pose.tgt);
+  const hgt = camera.position.y;
+  scene.fog.near = 120 + hgt * 1.1; scene.fog.far = 900 + hgt * 2.4;
+
+  const focus = pose.tgt.clone();
+  sun.target.position.copy(focus); sun.position.copy(focus).addScaledVector(SUN_DIR, 400);
+  const span = hgt > 150 ? 360 : 140;
+  sc.left = -span; sc.right = span; sc.top = span; sc.bottom = -span; sc.updateProjectionMatrix();
+
+  renderer.render(scene, camera);
+
+  // overlays
+  show('citySel', inout(t, 0.3, 4.4, 0.6, 0.5), (1 - ease(seg(t, 0.3, 1.0))) * 30);
+  show('tagline', inout(t, 1.0, 4.4, 0.6, 0.5), (1 - ease(seg(t, 1.0, 1.7))) * 20);
+  const mIn = ease(seg(t, 5.6, 6.3));
+  show('mission', Math.min(mIn, 1 - seg(t, 20.6, 21.1)), (1 - mIn) * -40);
+  const hud = Math.min(seg(t, 7.0, 7.6), 1 - seg(t, 20.8, 21.3));
+  show('timer', hud); show('speedo', hud); show('mini', hud);
+  show('money', Math.min(seg(t, 5.8, 6.4), 1 - seg(t, 24.4, 24.9)));
+  const dt = t > T_DRIVE0 ? Math.min(t, T_DRIVE1) - T_DRIVE0 : 0;
+  const rem = 300 - Math.floor(dt * 12.4);
+  $('timer').textContent = `0${Math.floor(rem / 60)}:${String(rem % 60).padStart(2, '0')}`;
+  const v = (sAt(t + 0.05) - sAt(t - 0.05)) / 0.1;
+  drawSpeed(v * 3.6 * 0.42);
+  drawMini(st.p, st.d, s);
+  const mk = ease(seg(t, 22.2, 23.4));
+  $('moneyV').textContent = fmt(12450 + Math.round(850 * mk));
+  const dn = inout(t, 21.6, 24.5, 0.35, 0.4);
+  show('done', dn, 0, 0.85 + 0.15 * ease(seg(t, 21.6, 22.1)));
+  const nIn = ease(seg(t, 25.0, 25.6));
+  show('notif', Math.min(nIn, 1 - seg(t, 28.0, 28.4)), (1 - nIn) * -160);
+  show('notifCap', inout(t, 25.5, 28.4, 0.5, 0.4));
+  show('end', seg(t, 28.3, 29.0));
+  show('credit', Math.min(seg(t, 0.3, 1), 1 - seg(t, 28, 28.5)));
+  show('fade', Math.max(1 - seg(t, 0, 0.6), seg(t, 32.2, 32.9)));
+};
+window.setTime(0);
+window.ready = true;
+</script>
+</body>
+</html>
