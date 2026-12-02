@@ -18,7 +18,7 @@ export interface Job {
   fromPt: { x: number; y: number }; toPt: { x: number; y: number };
   tripLen: number; fare: number; timeLimit: number;
 }
-export interface Result { stars: number; total: number; fare: number; bonus: number; late: boolean; reasons: string[]; levelUp: boolean }
+export interface Result { stars: number; total: number; fare: number; bonus: number; late: boolean; reasons: string[]; levelUp: boolean; tasksDone: string[] }
 
 export interface MissionView {
   offer(job: Job): void;
@@ -27,10 +27,11 @@ export interface MissionView {
   hideActive(): void;
   toast(text: string): void;
   done(job: Job, r: Result): void;
+  failed(job: Job): void;
   wallet(d: SaveData): void;
 }
 
-type Phase = 'idle' | 'offer' | 'pickup' | 'dropoff' | 'done';
+type Phase = 'idle' | 'offer' | 'pickup' | 'dropoff' | 'done' | 'failed';
 
 export class Missions {
   phase: Phase = 'idle';
@@ -46,7 +47,14 @@ export class Missions {
   private rerouteCd = 0; private gpsCd = 0;
   private rand = Math.random;
   private streak = 0;
-  onEvent?: (e: 'offer' | 'pickup' | 'paid') => void;
+  onEvent?: (e: 'offer' | 'pickup' | 'paid' | 'failed') => void;
+  /** Garaj etkileri: ücret çarpanı (VIP taksi), çarpma toleransı (sağlam araç). */
+  fareMul: (j: Job) => number = () => 1;
+  crashTolerance = 1;
+  /** Yolculuk bitince (günlük görev takibi): tamamlanan görev adlarını döndürür. */
+  onTrip?: (info: { type: JobType; stars: number; km: number; earned: number; late: boolean }) => string[];
+  paused = false;
+  private lastJob: Job | null = null;
 
   constructor(
     private car: Car, private router: Router, private pois: Poi[], private data: SaveData,
@@ -135,7 +143,24 @@ export class Missions {
     this.gps.set(this.route.pts, this.progress + 1, { x: this.car.x, y: this.car.y });
   }
 
+  /** Başarısız işi aynı yolcuyla yeniden başlat (ödüllü reklam sonrası). */
+  retry() {
+    if (this.phase !== 'failed' || !this.lastJob) return;
+    const j = this.lastJob;
+    const approach = this.router.route(this.car.x, this.car.y, j.from.node, this.car.heading);
+    j.timeLimit = Math.ceil(((approach?.length ?? 1000) + j.tripLen) / JOB_INFO[j.type].speed + 60);
+    this.job = j; this.phase = 'offer'; this.accept();
+  }
+
+  giveUp() { if (this.phase === 'failed') { this.phase = 'idle'; this.timer = 2; this.lastJob = null; } }
+
+  /** Ödüllü reklam: son ödemeyi tekrar ver. */
+  grantExtra(amount: number) {
+    this.data.money += amount; save(this.data); this.view.wallet(this.data);
+  }
+
   update(dt: number) {
+    if (this.paused) return;
     const c = this.car;
     switch (this.phase) {
       case 'idle':
@@ -148,6 +173,8 @@ export class Missions {
       case 'offer':
         this.timer -= dt;
         if (this.timer <= 0) { this.view.hideOffer(); this.phase = 'idle'; this.timer = 1; }
+        return;
+      case 'failed':
         return;
       case 'done':
         this.timer -= dt;
@@ -181,6 +208,13 @@ export class Missions {
       }
     } else if (this.rerouteCd <= 0) this.reroute();
 
+    // çok geç kalınca yolcu vazgeçer
+    if (this.timeLeft < -Math.max(60, j.timeLimit * 0.5)) {
+      this.clearTarget(); this.view.hideActive();
+      this.lastJob = j; this.job = null; this.phase = 'failed'; this.streak = 0;
+      this.view.failed(j); this.onEvent?.('failed');
+      return;
+    }
     const warn = this.inWrongWay ? 'TERS YÖN!' : c.offRoad ? 'Yol dışı' : '';
     this.view.active(j, this.phase, remaining, this.timeLeft, warn);
 
@@ -205,25 +239,27 @@ export class Missions {
     const reasons: string[] = [];
     let stars = 3;
     if (late) { stars--; reasons.push('Geç kaldın'); }
-    if (crashes >= (j.type === 'vip' ? 1 : 2)) { stars--; reasons.push(`${crashes} çarpma`); }
+    if (crashes >= (j.type === 'vip' ? 1 : 2) * this.crashTolerance) { stars--; reasons.push(`${crashes} çarpma`); }
     if (this.wrongWayEvents > 0 || this.offRoadT > 8) { stars--; reasons.push(this.wrongWayEvents ? 'Ters yön' : 'Yol dışı'); }
     stars = Math.max(1, stars);
     const bonus = late ? 0 : Math.round(j.fare * 0.25 * Math.min(1, this.timeLeft / j.timeLimit * 2) / 5) * 5;
     const base = late ? Math.round(j.fare * 0.6) : j.fare;
-    const total = Math.round((base + bonus) * (0.7 + 0.1 * stars));
+    const total = Math.round((base + bonus) * (0.7 + 0.1 * stars) * this.fareMul(j));
     const lvl0 = levelOf(this.data.xp).level;
     this.data.money += total;
     this.data.xp += stars * 20 + Math.round(total / 40);
     this.data.trips++; this.data.stars += stars;
     this.streak = stars === 3 ? this.streak + 1 : 0;
     this.data.bestStreak = Math.max(this.data.bestStreak, this.streak);
+    const tasksDone = this.onTrip?.({ type: j.type, stars, km: j.tripLen / 1000, earned: total, late }) ?? [];
+    this.data.totalKm += j.tripLen / 1000;
     save(this.data);
     const levelUp = levelOf(this.data.xp).level > lvl0;
     this.clearTarget(); this.view.hideActive();
-    this.view.done(j, { stars, total, fare: base, bonus, late, reasons, levelUp });
+    this.view.done(j, { stars, total, fare: base, bonus, late, reasons, levelUp, tasksDone });
     this.view.wallet(this.data);
     this.onEvent?.('paid');
-    this.phase = 'done'; this.timer = 4;
+    this.phase = 'done'; this.timer = 6;
     this.job = null;
   }
 }

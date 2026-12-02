@@ -9,7 +9,11 @@ import { Hud } from './ui/hud';
 import { MissionUi } from './ui/missionUi';
 import { Missions, JOB_INFO } from './game/missions';
 import { Router } from './game/router';
-import { load as loadSave } from './game/save';
+import { load as loadSave, save as writeSave, upgradesOf } from './game/save';
+import { CARS, PAINTS, PRODUCTS, effectiveStats, type ProductId } from './game/catalog';
+import { checkLogin, ensureDaily, trackTrip } from './game/daily';
+import { ads, store, notify } from './monetization';
+import { Garage } from './ui/garage';
 import { Beacon, GpsLine } from './world/markers';
 import { Traffic } from './game/traffic';
 import { Sky } from './world/sky';
@@ -72,7 +76,9 @@ const hud = new Hud(manifest.pois);
 
 // ---------------------------------------------------------------- araç
 const car = new Car();
-const taxi = makeCar('#f5c400', true);
+const saveData = loadSave();
+ensureDaily(saveData);
+let taxi = makeCar('#f5c400', true);
 scene.add(taxi);
 // farlar: gece açılır
 const headlight = new THREE.SpotLight('#fff4d6', 0, 70, 0.55, 0.5, 1.2);
@@ -81,6 +87,19 @@ taxi.add(headlight, headlight.target);
 const beamMat = new THREE.MeshBasicMaterial({ color: '#fff3c8', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
 const beam = new THREE.Mesh(new THREE.PlaneGeometry(6, 16).rotateX(-Math.PI / 2).translate(0, 0.35, 10.5), beamMat);
 taxi.add(beam);
+
+/** Garaj seçimlerini modele ve fiziğe uygula. */
+function applyGarage() {
+  const model = CARS.find(c => c.id === saveData.car) ?? CARS[0];
+  const paint = PAINTS.find(p => p.id === saveData.paint) ?? PAINTS[0];
+  const next = makeCar(paint.hex, true, model.dims, saveData.wrap);
+  next.position.copy(taxi.position); next.rotation.copy(taxi.rotation);
+  scene.remove(taxi); taxi = next; scene.add(taxi);
+  headlight.position.set(0, 0.9, model.dims.l / 2); taxi.add(headlight, headlight.target, beam);
+  Object.assign(car.mul, effectiveStats(model, upgradesOf(saveData)));
+  car.len = model.dims.l; car.wid = model.dims.w;
+}
+applyGarage();
 
 const sky = new Sky(scene, hemi, sun, renderer);
 const sound = new Sound();
@@ -117,9 +136,76 @@ const router = new Router(graph);
 const beacon = new Beacon(scene);
 const gps = new GpsLine(scene);
 let missions: Missions;
-const ui = new MissionUi(() => missions.accept(), () => missions.decline());
-missions = new Missions(car, router, manifest.pois, loadSave(), ui, beacon, gps);
+/** Ödüllü reklam: reklamsız paket varsa doğrudan ver. Reklam sırasında oyun duraklar. */
+async function rewarded(reason: string): Promise<boolean> {
+  if (saveData.noAds) return true;
+  paused = true; sound.setMuted(true);
+  const ok = await ads.showRewarded(reason);
+  paused = garage.isOpen; sound.setMuted(false);
+  return ok;
+}
+const ui = new MissionUi({
+  accept: () => missions.accept(), decline: () => missions.decline(),
+  double: async amount => { if (await rewarded('Ücretin 2 katı')) { missions.grantExtra(amount); ui.toast(`+₺${amount.toLocaleString('tr-TR')}`); sound.cash(); } },
+  retry: async () => { if (await rewarded('Görevi tekrar dene')) missions.retry(); else missions.giveUp(); },
+  giveUp: () => missions.giveUp(),
+});
+ui.noAds = () => saveData.noAds;
+missions = new Missions(car, router, manifest.pois, saveData, ui, beacon, gps);
 missions.onEvent = ev => { if (ev === 'offer') sound.offer(); else if (ev === 'pickup') sound.ding(); else if (ev === 'paid') sound.cash(); };
+missions.fareMul = j => (j.type === 'vip' && CARS.find(c => c.id === saveData.car)?.perk === 'vip' ? 1.2 : 1);
+Object.defineProperty(missions, 'crashTolerance', { get: () => (CARS.find(c => c.id === saveData.car)?.perk === 'tough' ? 2 : 1) });
+missions.onTrip = info => trackTrip(saveData, { ...info, hour: sky.hour });
+
+// ---------------------------------------------------------------- garaj + mağaza
+let paused = false;
+async function grant(id: ProductId) {
+  const p = PRODUCTS.find(x => x.id === id)!;
+  if ('amount' in p) saveData.money += p.amount;
+  if (id === 'no_ads') saveData.noAds = true;
+  if (id === 'vip_taxi' && !saveData.ownedCars.includes('vip')) { saveData.ownedCars.push('vip'); saveData.car = 'vip'; applyGarage(); }
+  writeSave(saveData); ui.wallet(saveData);
+}
+const garage = new Garage(saveData, {
+  apply: applyGarage,
+  wallet: () => ui.wallet(saveData),
+  price: id => store.price(id),
+  purchase: async id => { const ok = await store.purchase(id); if (ok) { await grant(id); ui.toast('Satın alındı'); } return ok; },
+  restore: async () => { const owned = await store.restore(); for (const id of owned) await grant(id); ui.toast(owned.length ? 'Satın alımlar geri yüklendi' : 'Geri yüklenecek satın alım yok'); },
+  ad: rewarded,
+  toast: t => ui.toast(t),
+  onOpenChange: open => { paused = open; missions.paused = open; snapCam = true; if (open) camMode = 'garage'; else camMode = 'chase'; },
+});
+document.getElementById('gBtn')!.addEventListener('click', () => garage.toggle());
+
+// günlük giriş ödülü
+const login = checkLogin(saveData);
+writeSave(saveData);
+if (login) {
+  const el = document.getElementById('login')!;
+  document.getElementById('lDay')!.textContent = `${saveData.loginStreak}. gün · seri devam ettikçe ödül büyür`;
+  document.getElementById('lAmt')!.textContent = `₺${login.reward.toLocaleString('tr-TR')}`;
+  const take = async (mult: number) => {
+    el.classList.remove('show');
+    if (mult === 2 && !(await rewarded('Giriş ödülü 2×'))) mult = 1;
+    saveData.money += login.reward * mult; saveData.loginClaimed = saveData.lastLogin;
+    writeSave(saveData); ui.wallet(saveData); sound.cash();
+  };
+  document.getElementById('lTake')!.onclick = () => take(1);
+  const dbl = document.getElementById('lDouble')!;
+  dbl.textContent = saveData.noAds ? '2× al' : '📺 2× al';
+  dbl.onclick = () => take(2);
+  el.classList.add('show');
+}
+
+// geri çağırma bildirimi: uygulama arka plana geçince yarına bir hatırlatma kur
+addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    const spots = manifest.pois.filter(p => ['carsi', 'muze', 'kale', 'avm'].includes(p.type));
+    const p = spots[Math.floor(Math.random() * spots.length)];
+    notify.scheduleComeback(`${p?.name ?? 'Şehirde'}'nda yolcu bekliyor`, 22);
+  } else notify.cancelAll();
+});
 
 const traffic = new Traffic(scene, router, car, HIGH ? 60 : 28, HIGH ? 50 : 24);
 traffic.onHonk = (x, y) => sound.hornAt(Math.hypot(x - car.x, y - car.y));
@@ -137,11 +223,13 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyH') sound.horn();
   if (e.code === 'KeyM') sound.setMuted(!sound.muted);
   if (e.code === 'KeyN') sky.hour = (sky.hour + 3) % 24;
+  if (e.code === 'KeyP') garage.toggle();
+  if (e.code === 'Escape' && garage.isOpen) garage.close();
 });
 
 // ---------------------------------------------------------------- kamera
-let camMode: 'chase' | 'top' = 'chase';
-input.onCamera = () => { camMode = camMode === 'chase' ? 'top' : 'chase'; camera.up.set(0, 1, 0); snapCam = true; };
+let camMode: 'chase' | 'top' | 'garage' = 'chase';
+input.onCamera = () => { if (camMode === 'garage') return; camMode = camMode === 'chase' ? 'top' : 'chase'; camera.up.set(0, 1, 0); snapCam = true; };
 let snapCam = true;
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 
@@ -152,11 +240,18 @@ function updateCamera(dt: number) {
     const back = 9 + car.kmh * 0.03;
     tmp.set(cp.x - fx * back, cp.y + 4 + car.kmh * 0.01, cp.z - fz * back);
     tmp2.set(cp.x + fx * 4, cp.y + 1.2, cp.z + fz * 4);
+  } else if (camMode === 'garage') {
+    // aracın etrafında yavaşça dön; araç ekranın solunda kalsın (panel sağda)
+    const a = performance.now() / 4000;
+    tmp.set(cp.x + Math.cos(a) * 8, cp.y + 2.6, cp.z + Math.sin(a) * 8);
+    // bakış noktasını kameranın sağına kaydır → araç ekranın sol yarısında görünür
+    const sideK = innerWidth > 700 ? 3.2 : 0;
+    tmp2.set(cp.x + Math.sin(a) * sideK, cp.y + 0.9, cp.z - Math.cos(a) * sideK);
   } else {
     tmp.set(cp.x - fx * 15, 150, cp.z - fz * 15);
     tmp2.set(cp.x + fx * 10, 0, cp.z + fz * 10);
   }
-  const k = snapCam ? 1 : 1 - Math.exp(-dt * (camMode === 'chase' ? 6 : 3));
+  const k = snapCam ? 1 : 1 - Math.exp(-dt * (camMode === 'top' ? 3 : 6));
   camPos.lerp(tmp, k); camLook.lerp(tmp2, k);
   // kamera binanın içine girmesin: araca doğru yaklaştır
   if (camMode === 'chase') {
@@ -194,7 +289,7 @@ renderer.setAnimationLoop(() => {
   }
 
   input.update();
-  if (ready) {
+  if (ready && !paused) {
     acc += dt;
     while (acc >= STEP) { car.step(STEP, input, world); acc -= STEP; }
     traffic.update(dt);
@@ -236,4 +331,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // test / hata ayıklama için
-Object.assign(window, { __game: { car, tiles, renderer, camera, missions, router, scene, traffic, sky, sound } });
+Object.assign(window, { __game: { car, tiles, renderer, camera, missions, router, scene, traffic, sky, sound, garage, saveData, get taxi() { return taxi; } } });

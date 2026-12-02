@@ -1,0 +1,74 @@
+// Günlük görevler ve giriş serisi.
+import { rng } from '../world/format';
+import { today, type SaveData } from './save';
+import type { JobType } from './missions';
+
+export type TaskKind = 'trips' | 'stars3' | 'vip' | 'acil' | 'km' | 'earn' | 'airport' | 'night';
+export interface Task { kind: TaskKind; goal: number; progress: number; reward: number; claimed: boolean }
+export interface DailyState { date: string; tasks: Task[] }
+
+const POOL: { kind: TaskKind; goal: [number, number]; reward: number; text: (g: number) => string }[] = [
+  { kind: 'trips', goal: [3, 6], reward: 600, text: g => `${g} yolculuk tamamla` },
+  { kind: 'stars3', goal: [2, 4], reward: 800, text: g => `${g} tane 3 yıldızlı yolculuk yap` },
+  { kind: 'vip', goal: [1, 2], reward: 900, text: g => `${g} VIP yolcu taşı` },
+  { kind: 'acil', goal: [1, 3], reward: 700, text: g => `${g} acil yolcuyu zamanında yetiştir` },
+  { kind: 'km', goal: [8, 20], reward: 700, text: g => `Yolcularla toplam ${g} km yol yap` },
+  { kind: 'earn', goal: [2000, 6000], reward: 800, text: g => `Bugün ₺${g.toLocaleString('tr-TR')} kazan` },
+  { kind: 'airport', goal: [1, 1], reward: 1200, text: () => 'Havalimanına yolcu götür' },
+  { kind: 'night', goal: [2, 3], reward: 700, text: g => `Gece (20:00–06:00) ${g} yolculuk yap` },
+];
+export const taskText = (t: Task) => POOL.find(p => p.kind === t.kind)!.text(t.goal);
+
+export const STREAK_REWARDS = [200, 300, 400, 500, 750, 1000, 2000];
+
+/** Bugünün görevlerini hazırla (tarih tohumlu: aynı gün herkes aynı görevi görür). */
+export function ensureDaily(s: SaveData): DailyState {
+  const date = today();
+  if (s.daily?.date === date) return s.daily;
+  const seed = [...date].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261);
+  const r = rng(seed >>> 0);
+  const pool = POOL.slice(), tasks: Task[] = [];
+  while (tasks.length < 3) {
+    const p = pool.splice(Math.floor(r() * pool.length), 1)[0];
+    let goal = Math.round(p.goal[0] + r() * (p.goal[1] - p.goal[0]));
+    if (p.kind === 'earn') goal = Math.round(goal / 500) * 500;
+    tasks.push({ kind: p.kind, goal, progress: 0, reward: Math.round(p.reward * (0.8 + goal / p.goal[1] * 0.4) / 50) * 50, claimed: false });
+  }
+  s.daily = { date, tasks };
+  return s.daily;
+}
+
+export interface TripInfo { type: JobType; stars: number; km: number; earned: number; hour: number; late: boolean }
+
+/** Yolculuk bitince görev ilerlemesi. Yeni tamamlanan görev adlarını döndürür. */
+export function trackTrip(s: SaveData, t: TripInfo): string[] {
+  const d = ensureDaily(s), done: string[] = [];
+  for (const task of d.tasks) {
+    if (task.progress >= task.goal) continue;
+    const add =
+      task.kind === 'trips' ? 1 :
+      task.kind === 'stars3' ? (t.stars === 3 ? 1 : 0) :
+      task.kind === 'vip' ? (t.type === 'vip' ? 1 : 0) :
+      task.kind === 'acil' ? (t.type === 'acil' && !t.late ? 1 : 0) :
+      task.kind === 'km' ? t.km :
+      task.kind === 'earn' ? t.earned :
+      task.kind === 'airport' ? (t.type === 'havalimani' ? 1 : 0) :
+      task.kind === 'night' ? (t.hour >= 20 || t.hour < 6 ? 1 : 0) : 0;
+    task.progress = Math.min(task.goal, task.progress + add);
+    if (add > 0 && task.progress >= task.goal) done.push(taskText(task));
+  }
+  return done;
+}
+
+/** Giriş serisi: bugün ilk açılışta çağır. Ödül hak edildiyse miktarı döndürür (henüz verilmez). */
+export function checkLogin(s: SaveData): { day: number; reward: number } | null {
+  const t = today();
+  if (s.lastLogin !== t) {
+    const y = new Date(); y.setDate(y.getDate() - 1);
+    s.loginStreak = s.lastLogin === today(y) ? s.loginStreak + 1 : 1;
+    s.lastLogin = t;
+  }
+  if (s.loginClaimed === t) return null;
+  const day = ((s.loginStreak - 1) % 7) + 1;
+  return { day, reward: STREAK_REWARDS[day - 1] };
+}

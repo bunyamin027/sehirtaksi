@@ -11,9 +11,21 @@ export class MissionUi implements MissionView {
   private toastT = 0;
   private lastActive = '';
 
-  constructor(onAccept: () => void, onDecline: () => void) {
-    $('nAccept').addEventListener('click', onAccept);
-    $('nDecline').addEventListener('click', onDecline);
+  private doneT = 0;
+  /** reklamsız ise düğme metni değişir */
+  noAds = () => false;
+
+  constructor(private h: { accept(): void; decline(): void; double(amount: number): void; retry(): void; giveUp(): void }) {
+    $('nAccept').addEventListener('click', () => h.accept());
+    $('nDecline').addEventListener('click', () => h.decline());
+    $('fRetry').addEventListener('click', () => { $('failed').classList.remove('show'); h.retry(); });
+    $('fGiveUp').addEventListener('click', () => { $('failed').classList.remove('show'); h.giveUp(); });
+  }
+
+  failed(j: Job) {
+    $('fSub').textContent = `${j.from.name} → ${j.to.name}`;
+    $('fRetry').textContent = this.noAds() ? '↻ Tekrar dene' : '📺 Reklam izle, tekrar dene';
+    $('failed').classList.add('show');
   }
 
   offer(j: Job) {
@@ -60,8 +72,14 @@ export class MissionUi implements MissionView {
     if (r.reasons.length) parts.push(r.reasons.join(', '));
     if (r.levelUp) parts.push('SEVİYE ATLADIN!');
     $('dInfo').textContent = parts.join(' · ');
+    $('dTasks').textContent = r.tasksDone.length ? '✓ Günlük görev: ' + r.tasksDone.join(', ') : '';
     const d = $('done'); d.classList.add('show');
-    setTimeout(() => d.classList.remove('show'), 3600);
+    const btn = $('dDouble') as HTMLButtonElement;
+    btn.style.display = ''; btn.disabled = false;
+    btn.textContent = this.noAds() ? `2× al (+${tl(r.total)})` : `📺 Reklam izle: 2× (+${tl(r.total)})`;
+    btn.onclick = () => { btn.disabled = true; clearTimeout(this.doneT); d.classList.remove('show'); this.h.double(r.total); };
+    clearTimeout(this.doneT);
+    this.doneT = window.setTimeout(() => d.classList.remove('show'), 5600);
   }
 
   wallet(d: SaveData) {

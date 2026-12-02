@@ -20,6 +20,8 @@ export class Car {
   x = 0; y = 0; heading = 0; speed = 0; steer = 0;
   offRoad = false; bump = 0; // son çarpışmadan beri geçen süre için darbe gücü
   crashes = 0; lastImpact = 0;  // görev sistemi hasar için okur
+  mul = { speed: 1, accel: 1, brake: 1, steer: 1 };  // garaj: model + yükseltme çarpanları
+  len = CAR.length; wid = CAR.width;
   private prev = { x: 0, y: 0, h: 0 };
 
   place(x: number, y: number, heading: number) { this.x = x; this.y = y; this.heading = heading; this.speed = 0; this.steer = 0; }
@@ -28,26 +30,27 @@ export class Car {
 
   step(dt: number, c: Controls, world: World) {
     // direksiyon: hız arttıkça azalan açı, yumuşak geçiş
-    const steerLimit = CAR.maxSteer / (1 + Math.abs(this.speed) / 14);
+    const steerLimit = CAR.maxSteer * this.mul.steer / (1 + Math.abs(this.speed) / 14);
+    const maxSpeed = CAR.maxSpeed * this.mul.speed, accel = CAR.accel * this.mul.accel, brake = CAR.brake * this.mul.brake;
     const target = c.steer * steerLimit;
     this.steer += (target - this.steer) * Math.min(1, dt * 8);
 
     // gaz / fren / geri
     const fwd = this.speed >= 0;
     if (c.throttle > 0) {
-      const r = this.speed / CAR.maxSpeed;
-      this.speed += (fwd ? CAR.accel * (1 - r * r) : CAR.brake) * c.throttle * dt;
+      const r = this.speed / maxSpeed;
+      this.speed += (fwd ? accel * (1 - r * r) : brake) * c.throttle * dt;
     }
     if (c.brake > 0) {
-      if (this.speed > 0.5) this.speed -= CAR.brake * c.brake * dt;
-      else this.speed = Math.max(-CAR.maxReverse, this.speed - CAR.accel * 0.6 * c.brake * dt);
+      if (this.speed > 0.5) this.speed -= brake * c.brake * dt;
+      else this.speed = Math.max(-CAR.maxReverse, this.speed - accel * 0.6 * c.brake * dt);
     }
     if (c.handbrake) this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 12 * dt);
     // sürtünme
     const roadD = world.roadDistance(this.x, this.y);
     this.offRoad = roadD > 1.0;
     // gaz basılıyken hava direnci ivme eğrisinin içinde; bırakınca motor freni + yuvarlanma
-    let drag = c.throttle > 0 ? 0 : CAR.drag * this.speed * Math.abs(this.speed) / CAR.maxSpeed + CAR.roll * Math.sign(this.speed);
+    let drag = c.throttle > 0 ? 0 : CAR.drag * this.speed * Math.abs(this.speed) / maxSpeed + CAR.roll * Math.sign(this.speed);
     if (this.offRoad) {
       drag += CAR.offRoadDrag * Math.sign(this.speed);
       if (Math.abs(this.speed) > CAR.offRoadMax) drag += (Math.abs(this.speed) - CAR.offRoadMax) * 1.5 * Math.sign(this.speed);
@@ -55,7 +58,7 @@ export class Car {
     if (c.throttle === 0 && c.brake === 0) {
       const d = drag * dt; this.speed = Math.abs(d) > Math.abs(this.speed) ? 0 : this.speed - d;
     } else this.speed -= drag * dt;
-    this.speed = Math.max(-CAR.maxReverse, Math.min(CAR.maxSpeed, this.speed));
+    this.speed = Math.max(-CAR.maxReverse, Math.min(maxSpeed, this.speed));
 
     // bisiklet modeli
     this.prev = { x: this.x, y: this.y, h: this.heading };
@@ -78,7 +81,7 @@ export class Car {
 
   private hits(world: World) {
     const c = Math.cos(this.heading), s = Math.sin(this.heading);
-    const hl = CAR.length / 2 - 0.1, hw = CAR.width / 2 - 0.05;
+    const hl = this.len / 2 - 0.1, hw = this.wid / 2 - 0.05;
     const pts = [[hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw], [hl, 0], [0, hw], [0, -hw], [-hl, 0]];
     for (const [f, l] of pts) {
       if (world.solidAt(this.x + c * f - s * l, this.y + s * f + c * l)) return true;
