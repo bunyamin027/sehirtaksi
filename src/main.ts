@@ -9,10 +9,12 @@ import { Hud } from './ui/hud';
 import { MissionUi } from './ui/missionUi';
 import { Missions, JOB_INFO } from './game/missions';
 import { Router } from './game/router';
-import { load as loadSave, save as writeSave, upgradesOf } from './game/save';
+import { initStorage, load as loadSave, save as writeSave, upgradesOf } from './game/save';
 import { CARS, PAINTS, PRODUCTS, effectiveStats, type ProductId } from './game/catalog';
 import { checkLogin, ensureDaily, trackTrip } from './game/daily';
-import { ads, store, notify } from './monetization';
+import { ads, store, notify, askNotificationPermission, ADS_TEST_MODE, TEST_MODE } from './monetization';
+import { Capacitor } from '@capacitor/core';
+import { initNative } from './native';
 import { Garage } from './ui/garage';
 import { Beacon, GpsLine } from './world/markers';
 import { Traffic } from './game/traffic';
@@ -20,7 +22,7 @@ import { Sky } from './world/sky';
 import { Sound } from './audio/sound';
 
 const CITY = new URLSearchParams(location.search).get('city') ?? 'gaziantep';
-const BASE = `${import.meta.env.BASE_URL}cities/${CITY}/`;
+const BASE = new URL(`${import.meta.env.BASE_URL}cities/${CITY}/`, location.href).href;
 
 // ---------------------------------------------------------------- kalite
 const input = new Input();
@@ -72,10 +74,12 @@ document.getElementById('credit')!.textContent = manifest.attribution;
 
 const tiles = new TileManager(scene, BASE, manifest, VIEW, HIGH ? 3 : 2);
 tiles.shadows = HIGH;
+tiles.detailRadius = HIGH ? 650 : 380;
 const hud = new Hud(manifest.pois);
 
 // ---------------------------------------------------------------- araç
 const car = new Car();
+await initStorage();
 const saveData = loadSave();
 ensureDaily(saveData);
 let taxi = makeCar('#f5c400', true);
@@ -155,7 +159,10 @@ missions = new Missions(car, router, manifest.pois, saveData, ui, beacon, gps);
 missions.onEvent = ev => { if (ev === 'offer') sound.offer(); else if (ev === 'pickup') sound.ding(); else if (ev === 'paid') sound.cash(); };
 missions.fareMul = j => (j.type === 'vip' && CARS.find(c => c.id === saveData.car)?.perk === 'vip' ? 1.2 : 1);
 Object.defineProperty(missions, 'crashTolerance', { get: () => (CARS.find(c => c.id === saveData.car)?.perk === 'tough' ? 2 : 1) });
-missions.onTrip = info => trackTrip(saveData, { ...info, hour: sky.hour });
+missions.onTrip = info => {
+  if (saveData.trips === 0) setTimeout(() => askNotificationPermission(), 4000); // ilk yolculuktan sonra
+  return trackTrip(saveData, { ...info, hour: sky.hour });
+};
 
 // ---------------------------------------------------------------- garaj + mağaza
 let paused = false;
@@ -177,6 +184,20 @@ const garage = new Garage(saveData, {
   onOpenChange: open => { paused = open; missions.paused = open; snapCam = true; if (open) camMode = 'garage'; else camMode = 'chase'; },
 });
 document.getElementById('gBtn')!.addEventListener('click', () => garage.toggle());
+
+// ---------------------------------------------------------------- künye / ayarlar
+const about = document.getElementById('about')!;
+document.getElementById('aVer')!.textContent = `Sürüm ${__APP_VERSION__} · ${Capacitor.getPlatform()} · grafik: ${HIGH ? 'yüksek' : 'düşük'}`
+  + (TEST_MODE ? ' · satın alma: test' : '') + (ADS_TEST_MODE ? ' · reklam: test' : '');
+const qBtn = document.getElementById('aQuality')!;
+qBtn.textContent = `Grafik: ${HIGH ? 'Yüksek' : 'Düşük'}`;
+qBtn.onclick = () => input.onQuality?.();
+const sBtn = document.getElementById('aSound')!;
+const sLabel = () => { sBtn.textContent = `Ses: ${sound.muted ? 'Kapalı' : 'Açık'}`; };
+sLabel(); sBtn.onclick = () => { sound.setMuted(!sound.muted); sLabel(); };
+document.getElementById('aClose')!.onclick = () => about.classList.remove('show');
+document.getElementById('aBtn')!.onclick = () => about.classList.add('show');
+initNative({ back: () => { if (about.classList.contains('show')) { about.classList.remove('show'); return true; } if (garage.isOpen) { garage.close(); return true; } return false; } });
 
 // günlük giriş ödülü
 const login = checkLogin(saveData);
@@ -284,7 +305,7 @@ renderer.setAnimationLoop(() => {
   if (!ready) {
     // başlangıç karoları gelene kadar bekle
     const T = manifest.tileSize, k = `${Math.floor(car.x / T)}_${Math.floor(car.y / T)}`;
-    loadingEl.textContent = `Şehir yükleniyor… ${tiles.tiles.size} karo`;
+    loadingEl.textContent = `Şehir yükleniyor… ${tiles.tiles.size} karo${tiles.lastError ? " · " + tiles.lastError : ""}`;
     if (tiles.tiles.has(k) && tiles.loadingCount < 12) { ready = true; loadingEl.style.display = 'none'; }
   }
 

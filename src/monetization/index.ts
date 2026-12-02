@@ -12,7 +12,7 @@ export interface Store {
   purchase(id: ProductId): Promise<boolean>;
   restore(): Promise<ProductId[]>;     // sahip olunan kalıcı ürünler
 }
-export interface Notify { scheduleComeback(text: string, afterHours: number): void; cancelAll(): void }
+export interface Notify { scheduleComeback(text: string, afterHours: number): void | Promise<void>; cancelAll(): void | Promise<void> }
 
 // ---------------------------------------------------------------- test modu
 function modal(html: string, buttons: { label: string; value: string; primary?: boolean }[]): Promise<string> {
@@ -66,8 +66,100 @@ class TestNotify implements Notify {
   cancelAll() { /* test modunda bir şey yok */ }
 }
 
-export const ads: Ads = new TestAds();
-export const store: Store = new TestStore();
-export const notify: Notify = new TestNotify();
-export const TEST_MODE = true;
+// ---------------------------------------------------------------- gerçek (Capacitor)
+import { Capacitor } from '@capacitor/core';
+
+const IS_NATIVE = Capacitor.isNativePlatform();
+const IS_IOS = Capacitor.getPlatform() === 'ios';
+const env = import.meta.env as Record<string, string | undefined>;
+
+// AdMob: .env dosyasında gerçek kimlikler yoksa Google'ın herkese açık TEST reklam birimleri kullanılır.
+const ADMOB_REWARDED = IS_IOS
+  ? env.VITE_ADMOB_REWARDED_IOS ?? 'ca-app-pub-3940256099942544/1712485313'
+  : env.VITE_ADMOB_REWARDED_ANDROID ?? 'ca-app-pub-3940256099942544/5224354917';
+const ADMOB_TESTING = !(IS_IOS ? env.VITE_ADMOB_REWARDED_IOS : env.VITE_ADMOB_REWARDED_ANDROID);
+// RevenueCat: anahtar yoksa satın almalar test modunda kalır.
+const RC_KEY = IS_IOS ? env.VITE_REVENUECAT_IOS : env.VITE_REVENUECAT_ANDROID;
+
+class NativeAds implements Ads {
+  private ready = (async () => {
+    const { AdMob } = await import('@capacitor-community/admob');
+    await AdMob.initialize({ initializeForTesting: ADMOB_TESTING });
+  })();
+  async showRewarded(): Promise<boolean> {
+    const { AdMob, RewardAdPluginEvents } = await import('@capacitor-community/admob');
+    try {
+      await this.ready;
+      await AdMob.prepareRewardVideoAd({ adId: ADMOB_REWARDED, isTesting: ADMOB_TESTING });
+    } catch { return false; }
+    return new Promise(resolve => {
+      let rewarded = false; const hs: { remove(): Promise<void> }[] = [];
+      const done = (v: boolean) => { hs.forEach(h => h.remove()); resolve(v); };
+      Promise.all([
+        AdMob.addListener(RewardAdPluginEvents.Rewarded, () => { rewarded = true; }),
+        AdMob.addListener(RewardAdPluginEvents.Dismissed, () => done(rewarded)),
+        AdMob.addListener(RewardAdPluginEvents.FailedToShow, () => done(false)),
+      ]).then(h => { hs.push(...h); AdMob.showRewardVideoAd().catch(() => done(false)); });
+    });
+  }
+}
+
+class NativeStore implements Store {
+  private prices = new Map<string, string>();
+  private ready = (async () => {
+    const { Purchases, PRODUCT_CATEGORY } = await import('@revenuecat/purchases-capacitor');
+    await Purchases.configure({ apiKey: RC_KEY! });
+    const { products } = await Purchases.getProducts({ productIdentifiers: PRODUCTS.map(p => p.id), type: PRODUCT_CATEGORY.NON_SUBSCRIPTION });
+    for (const p of products) this.prices.set(p.identifier, p.priceString);
+  })().catch(e => console.warn('RevenueCat', e));
+  price(id: ProductId) { return this.prices.get(id) ?? '…'; }
+  async purchase(id: ProductId) {
+    const { Purchases, PRODUCT_CATEGORY } = await import('@revenuecat/purchases-capacitor');
+    await this.ready;
+    try {
+      const { products } = await Purchases.getProducts({ productIdentifiers: [id], type: PRODUCT_CATEGORY.NON_SUBSCRIPTION });
+      if (!products[0]) return false;
+      await Purchases.purchaseStoreProduct({ product: products[0] });
+      return true;
+    } catch { return false; } // kullanıcı iptal etti ya da hata
+  }
+  async restore() {
+    const { Purchases } = await import('@revenuecat/purchases-capacitor');
+    await this.ready;
+    const { customerInfo } = await Purchases.restorePurchases();
+    const owned = new Set(customerInfo.nonSubscriptionTransactions.map(t => t.productIdentifier));
+    return PRODUCTS.filter(p => p.kind === 'non_consumable' && owned.has(p.id)).map(p => p.id);
+  }
+}
+
+class NativeNotify implements Notify {
+  async scheduleComeback(text: string, afterHours: number) {
+    const { LocalNotifications } = await import('@capacitor/local-notifications');
+    const perm = await LocalNotifications.checkPermissions();
+    if (perm.display !== 'granted') return; // izin oyunun içinden, uygun anda istenir
+    await LocalNotifications.cancel({ notifications: [{ id: 1 }] });
+    await LocalNotifications.schedule({ notifications: [{
+      id: 1, title: 'Şehir Taksi', body: text, schedule: { at: new Date(Date.now() + afterHours * 3600_000), allowWhileIdle: true },
+    }] });
+  }
+  async cancelAll() {
+    const { LocalNotifications } = await import('@capacitor/local-notifications');
+    await LocalNotifications.cancel({ notifications: [{ id: 1 }] }).catch(() => {});
+  }
+}
+
+/** Bildirim izni: ilk yolculuktan sonra bir kez sorulur (açılışta sormak reddedilme oranını artırır). */
+export async function askNotificationPermission() {
+  if (!IS_NATIVE) return;
+  const { LocalNotifications } = await import('@capacitor/local-notifications');
+  const p = await LocalNotifications.checkPermissions();
+  if (p.display === 'prompt' || p.display === 'prompt-with-rationale') await LocalNotifications.requestPermissions();
+}
+
+export const ads: Ads = IS_NATIVE ? new NativeAds() : new TestAds();
+export const store: Store = IS_NATIVE && RC_KEY ? new NativeStore() : new TestStore();
+export const notify: Notify = IS_NATIVE ? new NativeNotify() : new TestNotify();
+/** Satın almalar simüle mi? (Garajda uyarı gösterilir.) */
+export const TEST_MODE = !(IS_NATIVE && RC_KEY);
+export const ADS_TEST_MODE = !IS_NATIVE || ADMOB_TESTING;
 export { modal };

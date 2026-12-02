@@ -6,12 +6,28 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "cap:sync": "npm run build && PATH=/opt/homebrew/opt/node@24/bin:$PATH npx cap sync",
+    "cap:ios": "PATH=/opt/homebrew/opt/node@24/bin:$PATH npx cap open ios",
+    "cap:android": "PATH=/opt/homebrew/opt/node@24/bin:$PATH npx cap open android",
+    "assets": "node assets/make-assets.mjs && PATH=/opt/homebrew/opt/node@24/bin:$PATH npx @capacitor/assets generate --iconBackgroundColor '#f7c600' --splashBackgroundColor '#15161a'"
   },
   "dependencies": {
+    "@capacitor-community/admob": "^8.5.1",
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.0.0",
+    "@capacitor/ios": "^9.0.0",
+    "@capacitor/local-notifications": "^9.0.0",
+    "@capacitor/preferences": "^9.0.2",
+    "@capacitor/splash-screen": "^9.0.2",
+    "@capacitor/status-bar": "^9.0.2",
+    "@revenuecat/purchases-capacitor": "^15.0.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^9.0.0",
     "@types/three": "^0.187.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.1"

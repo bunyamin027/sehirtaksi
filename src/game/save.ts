@@ -1,5 +1,7 @@
 // Oyuncu kaydı. Şimdilik localStorage; Faz 6'da Capacitor Preferences'a taşınacak (aynı arayüz).
 import type { DailyState } from './daily';
+import { Capacitor } from '@capacitor/core';
+import { Preferences } from '@capacitor/preferences';
 
 export interface SaveData {
   money: number; xp: number; trips: number; bestStreak: number; stars: number;
@@ -32,7 +34,19 @@ export function load(): SaveData {
 }
 
 export function save(d: SaveData) {
-  try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* yok say */ }
+  const raw = JSON.stringify(d);
+  try { localStorage.setItem(KEY, raw); } catch { /* yok say */ }
+  // telefonda kalıcı depo: iOS WebView'ın localStorage'ı yer darlığında silinebilir
+  if (Capacitor.isNativePlatform()) Preferences.set({ key: KEY, value: raw }).catch(() => {});
+}
+
+/** Açılışta bir kez: telefondaki kalıcı kaydı localStorage'a getir (load() senkron kalabilsin). */
+export async function initStorage() {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    const { value } = await Preferences.get({ key: KEY });
+    if (value) localStorage.setItem(KEY, value);
+  } catch { /* yok say */ }
 }
 
 export function upgradesOf(d: SaveData, car = d.car) { return d.upgrades[car] ?? { engine: 0, brake: 0 }; }

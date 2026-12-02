@@ -6,3 +6,4 @@ data/work/
 __pycache__/
 .DS_Store
 *.zip
+ios/App/build/

@@ -8,7 +8,7 @@ import { litWindowTexture, windowTexture } from './textures';
 import type { MeshArrays, TileRequest, TileResult } from './tileWorker';
 
 export interface TileCollision { bPts: Float32Array; bOff: Uint32Array; bBox: Float32Array; segs: Float32Array; circles: { x: number; y: number; r: number }[] }
-interface LoadedTile { group: THREE.Group; col: TileCollision; disposables: { dispose(): void }[] }
+interface LoadedTile { group: THREE.Group; col: TileCollision; disposables: { dispose(): void }[]; detail: THREE.Object3D[]; cx: number; cy: number }
 
 const TREE_COLORS = ['#6f8f3e', '#5f8236', '#7d9a47', '#86a04f'].map(c => new THREE.Color(c));
 
@@ -36,6 +36,8 @@ export class TileManager {
   readonly lampMat = new THREE.MeshBasicMaterial({ color: '#555048' });
   readonly poolMat = new THREE.MeshBasicMaterial({ color: '#ffcf7a', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
   shadows = true;
+  /** Bu mesafenin ötesindeki karolarda ağaç, depo, lamba gizlenir (LOD). */
+  detailRadius = 600;
 
   constructor(private scene: THREE.Scene, private base: string, private manifest: Manifest, public radius = 1500, workerCount = 2) {
     this.available = new Set(manifest.tiles.map(([x, y]) => `${x}_${y}`));
@@ -61,10 +63,12 @@ export class TileManager {
     for (let i = 0; i < workerCount; i++) {
       const w = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' });
       w.onmessage = (e: MessageEvent<TileResult>) => { this.busy[i] = 0; this.onResult(e.data); this.pump(); };
+      w.onerror = e => { this.lastError = 'worker: ' + (e.message || 'yüklenemedi'); };
       this.workers.push(w); this.busy.push(0);
     }
   }
 
+  lastError = '';
   get loadingCount() { return this.pending.size; }
 
   /** Araç konumuna göre (paket koordinatı) karo kümesini güncelle. */
@@ -90,6 +94,11 @@ export class TileManager {
     // sıra: yakın önce
     this.queue.sort((a, b) => Math.hypot((a.tx + 0.5) * T - x, (a.ty + 0.5) * T - y) - Math.hypot((b.tx + 0.5) * T - x, (b.ty + 0.5) * T - y));
     // boşalt
+    // detay mesafesi
+    for (const t of this.tiles.values()) {
+      const vis = Math.hypot(t.cx - x, t.cy - y) < this.detailRadius + T * 0.71;
+      if (t.detail.length && t.detail[0].visible !== vis) for (const o of t.detail) o.visible = vis;
+    }
     const unloadR = this.radius + T * 1.5;
     for (const [k, t] of this.tiles) {
       const [tx, ty] = k.split('_').map(Number);
@@ -133,9 +142,10 @@ export class TileManager {
     const k = `${r.tx}_${r.ty}`;
     if (this.pending.get(k) !== r.id) return; // bu arada iptal edildi
     this.pending.delete(k);
-    if (r.error) { console.warn('karo', k, r.error); return; }
+    if (r.error) { console.warn('karo', k, r.error); this.lastError = r.error; return; }
     const group = new THREE.Group();
     const disposables: { dispose(): void }[] = [];
+    const detail: THREE.Object3D[] = [];
     const add = (m: MeshArrays | undefined, mat: string, cast: boolean, recv: boolean) => {
       if (!m) return;
       const g = this.geo(m); disposables.push(g);
@@ -163,7 +173,7 @@ export class TileManager {
       }
       trunk.castShadow = crown.castShadow = this.shadows;
       crown.computeBoundingSphere(); trunk.computeBoundingSphere();
-      group.add(trunk, crown); disposables.push(trunk, crown);
+      group.add(trunk, crown); disposables.push(trunk, crown); detail.push(trunk, crown);
     }
     if (r.tanks && r.tanks.length) {
       const n = r.tanks.length / 4;
@@ -175,7 +185,7 @@ export class TileManager {
         tank.setMatrixAt(i, m4);
       }
       tank.computeBoundingSphere();
-      group.add(tank); disposables.push(tank);
+      group.add(tank); disposables.push(tank); detail.push(tank);
     }
     if (r.lamps && r.lamps.length) {
       const n = r.lamps.length / 3;
@@ -189,13 +199,14 @@ export class TileManager {
         pole.setMatrixAt(i, m4); bulb.setMatrixAt(i, m4); pool.setMatrixAt(i, m4);
       }
       pole.castShadow = this.shadows; pool.renderOrder = 1;
-      for (const m of [pole, bulb, pool]) { m.computeBoundingSphere(); group.add(m); disposables.push(m); }
+      for (const m of [pole, bulb, pool]) { m.computeBoundingSphere(); group.add(m); disposables.push(m); detail.push(m); }
     }
     const lm = landmarksFor(this.poisByTile.get(k) ?? []);
     for (const o of lm.objects) group.add(o);
 
     this.scene.add(group);
-    this.tiles.set(k, { group, disposables, col: { ...r.col!, circles: lm.circles } });
+    const T = this.manifest.tileSize;
+    this.tiles.set(k, { group, disposables, detail, cx: (r.tx + 0.5) * T, cy: (r.ty + 0.5) * T, col: { ...r.col!, circles: lm.circles } });
   }
 
   /** Gece oranı (0 gündüz … 1 gece): pencere ışıkları, lambalar. */

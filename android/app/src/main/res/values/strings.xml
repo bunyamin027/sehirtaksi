@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Şehir Taksi</string>
+    <string name="title_activity_main">Şehir Taksi</string>
+    <string name="package_name">com.kahramanapp.sehirtaksi</string>
+    <string name="custom_url_scheme">com.kahramanapp.sehirtaksi</string>
+</resources>
