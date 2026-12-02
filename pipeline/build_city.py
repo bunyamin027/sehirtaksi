@@ -1,0 +1,423 @@
+#!/usr/bin/env python3
+"""Şehir paketi üretir: Türkiye PBF → kes → süz → yol grafiği/bina/alan/POI → 512 m karolar.
+
+Kullanım:  .venv/bin/python pipeline/build_city.py gaziantep
+
+Çıktı (public/cities/<şehir>/):
+  manifest.json   sınırlar, karo listesi, POI'ler, istatistik
+  graph.bin       sürülebilir yol grafiği (gzip, ana bağlı bileşen)
+  tiles/X_Y.bin   karo geometrisi (gzip)
+
+Koordinatlar: merkezden metre. x = doğu, y = kuzey (Three.js'te z = -y).
+İkili biçim (little-endian) için bkz. FORMAT.md.
+"""
+from __future__ import annotations
+
+import gzip
+import json
+import math
+import random
+import shutil
+import struct
+import subprocess
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+import osmium
+
+ROOT = Path(__file__).resolve().parent.parent
+RAW = ROOT / "data/raw/turkey-latest.osm.pbf"
+WORK = ROOT / "data/work"
+TILE = 512.0
+R_EARTH = 6371008.8
+
+# Yol sınıfları: kod, varsayılan genişlik (m)
+ROAD_CLASSES = {
+    "motorway": (0, 14.0), "trunk": (1, 12.0), "primary": (2, 11.0),
+    "secondary": (3, 9.0), "tertiary": (4, 8.0), "unclassified": (5, 6.0),
+    "residential": (6, 6.0), "living_street": (7, 5.0), "service": (8, 4.0),
+    "motorway_link": (9, 6.5), "trunk_link": (9, 6.5), "primary_link": (9, 6.5),
+    "secondary_link": (9, 6.0), "tertiary_link": (9, 6.0),
+}
+# Alan türleri
+AREA_KINDS = {
+    ("leisure", "park"): 0, ("leisure", "garden"): 0, ("landuse", "grass"): 0,
+    ("landuse", "recreation_ground"): 0, ("landuse", "village_green"): 0,
+    ("landuse", "forest"): 1, ("natural", "wood"): 1, ("landuse", "orchard"): 1,
+    ("natural", "water"): 2, ("landuse", "reservoir"): 2, ("landuse", "basin"): 2,
+    ("leisure", "pitch"): 3, ("leisure", "stadium"): 3, ("leisure", "sports_centre"): 3,
+    ("landuse", "cemetery"): 4, ("amenity", "parking"): 5,
+}
+# POI türleri: (anahtar, değer) → tür adı
+POI_TYPES = {
+    ("historic", "castle"): "kale", ("historic", "fort"): "kale",
+    ("tourism", "museum"): "muze", ("tourism", "attraction"): "turistik",
+    ("historic", "monument"): "turistik", ("historic", "bazaar"): "carsi",
+    ("amenity", "marketplace"): "carsi", ("shop", "mall"): "avm",
+    ("amenity", "hospital"): "hastane", ("amenity", "university"): "universite",
+    ("amenity", "school"): "okul", ("amenity", "college"): "okul",
+    ("amenity", "place_of_worship"): "cami", ("tourism", "hotel"): "otel",
+    ("amenity", "bus_station"): "otogar", ("aeroway", "aerodrome"): "havalimani",
+    ("railway", "station"): "istasyon", ("amenity", "townhall"): "resmi",
+}
+POI_PRIORITY = ["kale", "muze", "carsi", "avm", "havalimani", "otogar", "istasyon",
+                "hastane", "universite", "turistik", "otel", "resmi", "cami", "okul"]
+
+
+def fold(s: str) -> str:
+    """Türkçe karakterleri sadeleştirip küçük harfe çevir (eşleştirme için)."""
+    return s.translate(str.maketrans("ıİşŞğĞüÜöÖçÇ", "iIsSgGuUoOcC")).lower()
+
+
+def log(msg: str) -> None:
+    print(f"[{time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+class Proj:
+    def __init__(self, lon0: float, lat0: float):
+        self.lon0, self.lat0 = lon0, lat0
+        self.kx = math.radians(1) * R_EARTH * math.cos(math.radians(lat0))
+        self.ky = math.radians(1) * R_EARTH
+
+    def __call__(self, lon: float, lat: float) -> tuple[float, float]:
+        return ((lon - self.lon0) * self.kx, (lat - self.lat0) * self.ky)
+
+
+def poly_area(pts) -> float:
+    a = 0.0
+    for i in range(len(pts)):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % len(pts)]
+        a += x1 * y2 - x2 * y1
+    return a / 2
+
+
+def centroid(pts) -> tuple[float, float]:
+    n = len(pts)
+    return (sum(p[0] for p in pts) / n, sum(p[1] for p in pts) / n)
+
+
+def tile_of(x: float, y: float) -> tuple[int, int]:
+    return (math.floor(x / TILE), math.floor(y / TILE))
+
+
+def simplify_ring(pts, tol=0.3):
+    """Kapanış noktasını at, ardışık çakışık noktaları sil."""
+    if len(pts) > 1 and pts[0] == pts[-1]:
+        pts = pts[:-1]
+    out = []
+    for p in pts:
+        if not out or abs(p[0] - out[-1][0]) > tol or abs(p[1] - out[-1][1]) > tol:
+            out.append(p)
+    return out
+
+
+def estimate_height(osm_id: int, tags: dict, area: float) -> float:
+    h = tags.get("height", "").replace("m", "").replace(",", ".").strip()
+    try:
+        if h:
+            return max(2.5, min(300.0, float(h)))
+    except ValueError:
+        pass
+    lv = tags.get("building:levels", "").strip()
+    try:
+        if lv:
+            return max(1.0, min(80.0, float(lv))) * 3.1
+    except ValueError:
+        pass
+    rng = random.Random(osm_id)  # tohumlu: her çalıştırmada aynı
+    b = tags.get("building", "yes")
+    if b in ("house", "detached", "bungalow", "hut", "shed", "garage", "garages", "roof", "kiosk"):
+        return rng.choice([1, 1, 2, 2, 3]) * 3.1 if b not in ("shed", "garage", "garages", "roof", "kiosk") else 3.0
+    if b in ("industrial", "warehouse", "retail", "commercial", "supermarket"):
+        return rng.uniform(6, 11)
+    if b in ("mosque", "church"):
+        return rng.uniform(8, 14)
+    if area < 60:
+        floors = rng.randint(1, 2)
+    elif area < 200:
+        floors = rng.randint(2, 5)
+    elif area < 900:
+        floors = rng.randint(4, 9)
+    else:
+        floors = rng.randint(3, 6)
+    return floors * 3.1
+
+
+def run(cmd: list[str]) -> None:
+    log("$ " + " ".join(cmd))
+    subprocess.run(cmd, check=True)
+
+
+# ---------------------------------------------------------------- toplama
+def collect(pbf: Path, proj: Proj):
+    roads = []      # (osm_id, cls, width, oneway, [node_ids], [(x,y)])
+    buildings = []  # (osm_id, height, [(x,y)])
+    areas = []      # (kind, [(x,y)])
+    pois = {}       # ad → dict
+    fp = osmium.FileProcessor(str(pbf)).with_areas()
+
+    def add_poi(name, typ, x, y, osm):
+        prev = pois.get(name)
+        if prev is None or POI_PRIORITY.index(typ) < POI_PRIORITY.index(prev["type"]):
+            pois[name] = {"name": name, "type": typ, "x": round(x, 1), "y": round(y, 1), "osm": osm}
+
+    def poi_type(tags):
+        for (k, v), t in POI_TYPES.items():
+            if tags.get(k) == v:
+                return t
+        return None
+
+    for o in fp:
+        if o.is_node():
+            if "name" in o.tags:
+                t = poi_type(o.tags)
+                if t and o.location.valid():
+                    x, y = proj(o.location.lon, o.location.lat)
+                    add_poi(o.tags["name"], t, x, y, f"n{o.id}")
+        elif o.is_way():
+            hw = o.tags.get("highway")
+            if hw not in ROAD_CLASSES or o.tags.get("area") == "yes":
+                continue
+            if o.tags.get("access") in ("private", "no") and hw == "service":
+                continue
+            ids, pts = [], []
+            for n in o.nodes:
+                if not n.location.valid():
+                    continue
+                ids.append(n.ref)
+                pts.append(proj(n.lon, n.lat))
+            if len(ids) < 2:
+                continue
+            cls, width = ROAD_CLASSES[hw]
+            lanes = o.tags.get("lanes", "")
+            if lanes.isdigit() and 0 < int(lanes) < 9:
+                width = max(width, int(lanes) * 3.3 + 1.0)
+            ow = o.tags.get("oneway", "")
+            oneway = ow in ("yes", "1", "true") or o.tags.get("junction") in ("roundabout", "circular") \
+                or (hw in ("motorway",) and ow != "no")
+            if ow == "-1":
+                ids.reverse(); pts.reverse(); oneway = True
+            roads.append((o.id, cls, width, oneway, ids, pts))
+        elif o.is_area():
+            tags = {t.k: t.v for t in o.tags}
+            osm = ("w" if o.from_way() else "r") + str(o.orig_id())
+            for ring in o.outer_rings():
+                pts = simplify_ring([proj(n.lon, n.lat) for n in ring if n.location.valid()])
+                if len(pts) < 3:
+                    continue
+                a = poly_area(pts)
+                if a < 0:  # saat yönünün tersine sabitle
+                    pts.reverse(); a = -a
+                if "building" in tags and tags["building"] != "no":
+                    if a >= 8:
+                        buildings.append((o.orig_id(), estimate_height(o.orig_id(), tags, a), pts))
+                else:
+                    for (k, v), kind in AREA_KINDS.items():
+                        if tags.get(k) == v:
+                            areas.append((kind, pts)); break
+                if "name" in tags:
+                    t = poi_type(tags)
+                    if t:
+                        cx, cy = centroid(pts)
+                        add_poi(tags["name"], t, cx, cy, osm)
+                break  # POI için ilk dış halka yeter; çoklu halkalı alan nadir
+    return roads, buildings, areas, list(pois.values())
+
+
+# ---------------------------------------------------------------- yol grafiği
+def build_graph(roads):
+    use = defaultdict(int)
+    for _, _, _, _, ids, _ in roads:
+        for i, nid in enumerate(ids):
+            use[nid] += 2 if i in (0, len(ids) - 1) else 1
+    node_idx: dict[int, int] = {}
+    nodes: list[tuple[float, float]] = []
+    edges = []  # (a, b, cls, oneway, length, pts)
+
+    def nidx(osm_id, pt):
+        if osm_id not in node_idx:
+            node_idx[osm_id] = len(nodes); nodes.append(pt)
+        return node_idx[osm_id]
+
+    for _, cls, width, oneway, ids, pts in roads:
+        start = 0
+        for i in range(1, len(ids)):
+            if use[ids[i]] > 1 or i == len(ids) - 1:
+                seg = pts[start:i + 1]
+                length = sum(math.dist(seg[k], seg[k + 1]) for k in range(len(seg) - 1))
+                if length > 0.01:
+                    edges.append((nidx(ids[start], pts[start]), nidx(ids[i], pts[i]), cls, oneway, length, seg))
+                start = i
+
+    # en büyük bağlı bileşen (yönsüz)
+    parent = list(range(len(nodes)))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]; a = parent[a]
+        return a
+    for a, b, *_ in edges:
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[ra] = rb
+    size = defaultdict(int)
+    for i in range(len(nodes)):
+        size[find(i)] += 1
+    main = max(size, key=size.get)
+    keep = [i for i in range(len(nodes)) if find(i) == main]
+    remap = {old: new for new, old in enumerate(keep)}
+    g_nodes = [nodes[i] for i in keep]
+    g_edges = [(remap[a], remap[b], c, o, l, p) for a, b, c, o, l, p in edges if a in remap]
+    return g_nodes, g_edges, len(nodes), len(edges)
+
+
+# ---------------------------------------------------------------- yazma
+def pts_bytes(pts) -> bytes:
+    flat = [c for p in pts for c in p]
+    return struct.pack(f"<H{len(flat)}f", len(pts), *flat)
+
+
+def write_gz(path: Path, data: bytes) -> int:
+    comp = gzip.compress(data, compresslevel=9, mtime=0)
+    path.write_bytes(comp)
+    return len(comp)
+
+
+def tiles_of_polyline(pts):
+    """Çizgiyi karo sınırına göre parçala (segment orta noktası hangi karodaysa)."""
+    out = defaultdict(list)
+    cur_t, cur = None, []
+    for k in range(len(pts) - 1):
+        a, b = pts[k], pts[k + 1]
+        t = tile_of((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        if t != cur_t:
+            if cur:
+                out[cur_t].append(cur)
+            cur_t, cur = t, [a]
+        cur.append(b)
+    if cur:
+        out[cur_t].append(cur)
+    return out
+
+
+def main(city: str) -> None:
+    cfg = json.loads((ROOT / "pipeline/cities.json").read_text())[city]
+    t0 = time.time()
+    WORK.mkdir(parents=True, exist_ok=True)
+    cut = WORK / f"{city}.osm.pbf"
+    filt = WORK / f"{city}-filtered.osm.pbf"
+    if not cut.exists() or cut.stat().st_mtime < RAW.stat().st_mtime:
+        b = cfg["bbox"]
+        run(["osmium", "extract", "-b", f"{b[0]},{b[1]},{b[2]},{b[3]}", "-s", "complete_ways",
+             str(RAW), "-o", str(cut), "--overwrite"])
+    run(["osmium", "tags-filter", str(cut),
+         "nwr/highway", "nwr/building", "nwr/landuse", "nwr/leisure", "nwr/natural=water,wood",
+         "nwr/historic", "nwr/tourism", "nwr/amenity", "nwr/shop=mall", "nwr/aeroway=aerodrome",
+         "nwr/railway=station", "-o", str(filt), "--overwrite"])
+
+    proj = Proj(*cfg["center"])
+    log("OSM okunuyor…")
+    roads, buildings, areas, pois = collect(filt, proj)
+    log(f"yol: {len(roads)}  bina: {len(buildings)}  alan: {len(areas)}  POI: {len(pois)}")
+
+    g_nodes, g_edges, all_nodes, all_edges = build_graph(roads)
+    log(f"grafik: {len(g_nodes)}/{all_nodes} düğüm, {len(g_edges)}/{all_edges} kenar (ana bileşen)")
+
+    # POI → en yakın grafik düğümü (ızgara araması)
+    grid = defaultdict(list)
+    for i, (x, y) in enumerate(g_nodes):
+        grid[(int(x // 100), int(y // 100))].append(i)
+    for p in pois:
+        gx, gy = int(p["x"] // 100), int(p["y"] // 100)
+        best, bd = -1, 1e18
+        for r in range(0, 6):
+            for dx in range(-r, r + 1):
+                for dy in range(-r, r + 1):
+                    if max(abs(dx), abs(dy)) != r:
+                        continue
+                    for i in grid.get((gx + dx, gy + dy), ()):
+                        d = math.dist(g_nodes[i], (p["x"], p["y"]))
+                        if d < bd:
+                            best, bd = i, d
+            if best >= 0 and bd < r * 100:
+                break
+        p["node"] = best
+        p["nodeDist"] = round(bd, 1) if best >= 0 else None
+    pois = [p for p in pois if p["node"] >= 0 and p["nodeDist"] < 400]
+    for p in pois:
+        p["name"] = cfg.get("nameFixes", {}).get(p["name"], p["name"])
+    pois.sort(key=lambda p: (POI_PRIORITY.index(p["type"]), p["name"]))
+
+    # karolara dağıt
+    tiles = defaultdict(lambda: {"roads": [], "buildings": [], "areas": []})
+    for _, cls, width, oneway, _, pts in roads:
+        for t, parts in tiles_of_polyline(pts).items():
+            for part in parts:
+                tiles[t]["roads"].append((cls, width, oneway, part))
+    for _, h, pts in buildings:
+        tiles[tile_of(*centroid(pts))]["buildings"].append((h, pts))
+    for kind, pts in areas:
+        tiles[tile_of(*centroid(pts))]["areas"].append((kind, pts))
+
+    out = ROOT / "public/cities" / city
+    if out.exists():
+        shutil.rmtree(out)
+    (out / "tiles").mkdir(parents=True)
+
+    total = 0
+    tile_list = []
+    for (tx, ty), d in sorted(tiles.items()):
+        buf = bytearray(b"CTT1")
+        buf += struct.pack("<I", len(d["roads"]))
+        for cls, width, oneway, pts in d["roads"]:
+            buf += struct.pack("<BBf", cls, 1 if oneway else 0, width) + pts_bytes(pts)
+        buf += struct.pack("<I", len(d["buildings"]))
+        for h, pts in d["buildings"]:
+            buf += struct.pack("<f", h) + pts_bytes(pts)
+        buf += struct.pack("<I", len(d["areas"]))
+        for kind, pts in d["areas"]:
+            buf += struct.pack("<B", kind) + pts_bytes(pts)
+        total += write_gz(out / "tiles" / f"{tx}_{ty}.bin", bytes(buf))
+        tile_list.append([tx, ty, len(d["roads"]), len(d["buildings"]), len(d["areas"])])
+
+    gbuf = bytearray(b"CTG1")
+    gbuf += struct.pack("<I", len(g_nodes))
+    for x, y in g_nodes:
+        gbuf += struct.pack("<ff", x, y)
+    gbuf += struct.pack("<I", len(g_edges))
+    for a, b, cls, oneway, length, pts in g_edges:
+        gbuf += struct.pack("<IIBBf", a, b, cls, 1 if oneway else 0, length) + pts_bytes(pts)
+    total += write_gz(out / "graph.bin", bytes(gbuf))
+
+    xs = [t[0] for t in tile_list]; ys = [t[1] for t in tile_list]
+    manifest = {
+        "city": city, "name": cfg["name"], "version": 1,
+        "attribution": "© OpenStreetMap katkıcıları (ODbL)",
+        "center": cfg["center"], "tileSize": TILE,
+        "bounds": {"minX": min(xs) * TILE, "minY": min(ys) * TILE,
+                   "maxX": (max(xs) + 1) * TILE, "maxY": (max(ys) + 1) * TILE},
+        "roadClasses": {k: v[0] for k, v in ROAD_CLASSES.items()},
+        "areaKinds": ["park", "orman", "su", "spor", "mezarlik", "otopark"],
+        "tiles": tile_list,
+        "pois": pois,
+        "stats": {"roads": len(roads), "buildings": len(buildings), "areas": len(areas),
+                  "graphNodes": len(g_nodes), "graphEdges": len(g_edges),
+                  "droppedNodes": all_nodes - len(g_nodes)},
+    }
+    mtext = json.dumps(manifest, ensure_ascii=False, separators=(",", ":"))
+    (out / "manifest.json").write_text(mtext)
+    total += len(mtext.encode())
+
+    log(f"karo: {len(tile_list)}  POI: {len(pois)}  paket: {total / 1e6:.1f} MB  süre: {time.time() - t0:.0f} sn")
+    for key in cfg.get("mustHavePois", []):
+        hits = [p["name"] for p in pois if fold(key) in fold(p["name"])]
+        log(f"  POI '{key}': {'✓ ' + ', '.join(hits[:3]) if hits else '✗ YOK'}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("Kullanım: build_city.py <şehir>")
+    main(sys.argv[1])

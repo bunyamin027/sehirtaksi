@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Şehir Paketi Önizleme</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1e23; font: 13px system-ui, sans-serif; color: #e8e8e8; }
+  canvas { display: block; cursor: grab; }
+  #panel { position: fixed; top: 10px; left: 10px; background: rgba(20,22,26,.92); padding: 10px 12px; border-radius: 8px; max-width: 320px; }
+  #panel h1 { font-size: 15px; margin: 0 0 6px; }
+  #panel label { display: block; margin: 2px 0; }
+  #stats { white-space: pre; font: 12px ui-monospace, monospace; color: #aab; margin-top: 6px; }
+  #poiList { max-height: 40vh; overflow: auto; margin-top: 6px; }
+  #poiList div { cursor: pointer; padding: 1px 0; }
+  #poiList div:hover { color: #ffd23f; }
+  #foot { position: fixed; bottom: 6px; right: 10px; color: #889; font-size: 11px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="panel">
+  <h1 id="title">Yükleniyor…</h1>
+  <label><input type="checkbox" id="lBuild" checked> Binalar (renk = yükseklik)</label>
+  <label><input type="checkbox" id="lArea" checked> Alanlar (park/su/orman)</label>
+  <label><input type="checkbox" id="lRoad" checked> Yollar</label>
+  <label><input type="checkbox" id="lGraph"> Yol grafiği (tek yön = turuncu)</label>
+  <label><input type="checkbox" id="lPoi" checked> POI</label>
+  <label><input type="checkbox" id="lGrid"> 512 m karo ızgarası</label>
+  <div id="stats"></div>
+  <div id="poiList"></div>
+</div>
+<div id="foot">© OpenStreetMap katkıcıları · tekerlek: yakınlaş · sürükle: kaydır</div>
+<script type="module">
+const city = new URLSearchParams(location.search).get('city') || 'gaziantep';
+const base = `../public/cities/${city}/`;
+
+async function bin(url) {
+  const res = await fetch(url);
+  let buf = await res.arrayBuffer();
+  const u8 = new Uint8Array(buf);
+  if (u8[0] === 0x1f && u8[1] === 0x8b) {
+    buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  }
+  return new DataView(buf);
+}
+function reader(dv) {
+  let o = 4; // sihirli sözcük atla
+  return {
+    u8() { return dv.getUint8(o++); },
+    u16() { const v = dv.getUint16(o, true); o += 2; return v; },
+    u32() { const v = dv.getUint32(o, true); o += 4; return v; },
+    f32() { const v = dv.getFloat32(o, true); o += 4; return v; },
+    pts() { const n = this.u16(); const a = new Float32Array(n * 2); for (let i = 0; i < n * 2; i++) a[i] = this.f32(); return a; },
+  };
+}
+
+const m = await (await fetch(base + 'manifest.json')).json();
+document.getElementById('title').textContent = `${m.name} — ${m.tiles.length} karo`;
+
+const roads = [], buildings = [], areas = [];
+const queue = m.tiles.slice();
+const title = document.getElementById('title');
+await Promise.all(Array.from({ length: 16 }, async () => {
+  for (let t; (t = queue.pop());) { await loadTile(t); title.textContent = `${m.name} — ${m.tiles.length - queue.length}/${m.tiles.length} karo`; }
+}));
+async function loadTile([tx, ty]) {
+  const r = reader(await bin(`${base}tiles/${tx}_${ty}.bin`));
+  for (let n = r.u32(); n--;) { const cls = r.u8(), ow = r.u8(), w = r.f32(); roads.push({ cls, ow, w, p: r.pts() }); }
+  for (let n = r.u32(); n--;) { const h = r.f32(); buildings.push({ h, p: r.pts() }); }
+  for (let n = r.u32(); n--;) { const k = r.u8(); areas.push({ k, p: r.pts() }); }
+}
+const g = reader(await bin(base + 'graph.bin'));
+const gn = []; for (let n = g.u32(); n--;) gn.push([g.f32(), g.f32()]);
+const ge = []; for (let n = g.u32(); n--;) { const a = g.u32(), b = g.u32(), cls = g.u8(), ow = g.u8(), len = g.f32(); ge.push({ a, b, cls, ow, len, p: g.pts() }); }
+
+const tall = buildings.filter(b => b.h > 30).length;
+document.getElementById('stats').textContent =
+  `yol parçası  ${roads.length}\nbina        ${buildings.length}  (>30 m: ${tall})\nalan        ${areas.length}\n` +
+  `grafik      ${gn.length} düğüm / ${ge.length} kenar\nelenen      ${m.stats.droppedNodes} kopuk düğüm\nPOI         ${m.pois.length}`;
+const list = document.getElementById('poiList');
+for (const p of m.pois) {
+  const d = document.createElement('div');
+  d.textContent = `${p.type} · ${p.name}`;
+  d.onclick = () => { view.x = p.x; view.y = p.y; view.s = 2; draw(); };
+  list.appendChild(d);
+}
+
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const view = { x: 0, y: 0, s: 0.08 };
+const ROAD_COL = ['#ff6b6b', '#ff8e53', '#ffb347', '#ffd166', '#f4f1bb', '#cfcfcf', '#bdbdbd', '#a0a0a0', '#7a7a7a', '#ff9e7a'];
+const AREA_COL = ['#2f6b3a', '#24502c', '#2d5f8a', '#4a7a3f', '#4b4f45', '#3a3d44'];
+const L = id => document.getElementById(id).checked;
+
+function path(p, close) {
+  const W = cv.width / 2, H = cv.height / 2;
+  ctx.moveTo((p[0] - view.x) * view.s + W, -(p[1] - view.y) * view.s + H);
+  for (let i = 2; i < p.length; i += 2) ctx.lineTo((p[i] - view.x) * view.s + W, -(p[i + 1] - view.y) * view.s + H);
+  if (close) ctx.closePath();
+}
+function draw() {
+  const dpr = devicePixelRatio || 1;
+  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px';
+  const s0 = view.s; view.s *= dpr;
+  ctx.fillStyle = '#1b1e23'; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (L('lArea')) for (const a of areas) { ctx.beginPath(); path(a.p, true); ctx.fillStyle = AREA_COL[a.k]; ctx.fill(); }
+  if (L('lBuild')) for (const b of buildings) {
+    ctx.beginPath(); path(b.p, true);
+    const t = Math.min(1, b.h / 40); ctx.fillStyle = `rgb(${90 + t * 140},${95 + t * 60},${110 - t * 50})`; ctx.fill();
+  }
+  if (L('lRoad')) for (let c = 9; c >= 0; c--) {
+    ctx.strokeStyle = ROAD_COL[c]; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const r of roads) if (r.cls === c) { ctx.beginPath(); path(r.p); ctx.lineWidth = Math.max(1, r.w * view.s); ctx.stroke(); }
+  }
+  if (L('lGraph')) {
+    ctx.lineWidth = Math.max(1, dpr);
+    for (const e of ge) { ctx.beginPath(); path(e.p); ctx.strokeStyle = e.ow ? '#ff9a3c' : '#4fc3f7'; ctx.stroke(); }
+    ctx.fillStyle = '#fff';
+    if (view.s > 0.5) for (const [x, y] of gn) ctx.fillRect((x - view.x) * view.s + cv.width / 2 - 1.5, -(y - view.y) * view.s + cv.height / 2 - 1.5, 3, 3);
+  }
+  if (L('lGrid')) {
+    ctx.strokeStyle = 'rgba(255,255,255,.15)'; ctx.lineWidth = 1; ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.font = `${10 * dpr}px monospace`;
+    for (const [tx, ty] of m.tiles) {
+      const x = (tx * 512 - view.x) * view.s + cv.width / 2, y = -((ty + 1) * 512 - view.y) * view.s + cv.height / 2, w = 512 * view.s;
+      ctx.strokeRect(x, y, w, w); if (w > 60) ctx.fillText(`${tx},${ty}`, x + 3, y + 12 * dpr);
+    }
+  }
+  if (L('lPoi')) {
+    ctx.font = `${11 * dpr}px system-ui`;
+    for (const p of m.pois) {
+      const x = (p.x - view.x) * view.s + cv.width / 2, y = -(p.y - view.y) * view.s + cv.height / 2;
+      const major = ['kale', 'muze', 'carsi', 'avm', 'otogar', 'hastane', 'universite'].includes(p.type);
+      ctx.fillStyle = major ? '#ffd23f' : '#9ad'; ctx.beginPath(); ctx.arc(x, y, (major ? 4 : 2.5) * dpr, 0, 7); ctx.fill();
+      if (major || view.s > 0.6 * dpr) { ctx.fillStyle = '#fff'; ctx.fillText(p.name, x + 6 * dpr, y + 4 * dpr); }
+    }
+  }
+  view.s = s0;
+}
+let drag = null;
+cv.onmousedown = e => { drag = [e.clientX, e.clientY]; cv.style.cursor = 'grabbing'; };
+addEventListener('mouseup', () => { drag = null; cv.style.cursor = 'grab'; });
+addEventListener('mousemove', e => {
+  if (!drag) return;
+  view.x -= (e.clientX - drag[0]) / view.s; view.y += (e.clientY - drag[1]) / view.s; drag = [e.clientX, e.clientY]; draw();
+});
+cv.onwheel = e => {
+  e.preventDefault();
+  const k = Math.exp(-e.deltaY * 0.0015), mx = e.clientX - innerWidth / 2, my = e.clientY - innerHeight / 2;
+  const wx = view.x + mx / view.s, wy = view.y - my / view.s;
+  view.s = Math.min(20, Math.max(0.01, view.s * k));
+  view.x = wx - mx / view.s; view.y = wy + my / view.s; draw();
+};
+document.querySelectorAll('input').forEach(i => i.onchange = draw);
+addEventListener('resize', draw);
+window.__stats = { roads: roads.length, buildings: buildings.length, areas: areas.length, nodes: gn.length, edges: ge.length };
+draw();
+</script>
+</body>
+</html>
