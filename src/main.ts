@@ -6,6 +6,11 @@ import { fetchBinary, parseGraph, type Graph, type Manifest } from './world/form
 import { TileManager } from './world/TileManager';
 import { CASTLE_R } from './world/landmarks';
 import { Hud } from './ui/hud';
+import { MissionUi } from './ui/missionUi';
+import { Missions, JOB_INFO } from './game/missions';
+import { Router } from './game/router';
+import { load as loadSave } from './game/save';
+import { Beacon, GpsLine } from './world/markers';
 
 const CITY = new URLSearchParams(location.search).get('city') ?? 'gaziantep';
 const BASE = `${import.meta.env.BASE_URL}cities/${CITY}/`;
@@ -91,6 +96,20 @@ const start = castle ?? { x: 0, y: 0 };
 placeOnRoad(start.x, start.y, 3, castle ? { x: castle.x, y: castle.y, r: CASTLE_R + 40 } : undefined);
 input.onReset = () => placeOnRoad(car.x, car.y);
 
+// ---------------------------------------------------------------- görevler
+const router = new Router(graph);
+const beacon = new Beacon(scene);
+const gps = new GpsLine(scene);
+let missions: Missions;
+const ui = new MissionUi(() => missions.accept(), () => missions.decline());
+missions = new Missions(car, router, manifest.pois, loadSave(), ui, beacon, gps);
+addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (e.code === 'KeyE' || e.code === 'Enter') missions.accept();
+  if (e.code === 'KeyQ') missions.decline();
+  if (e.code === 'KeyX') missions.abandon();
+});
+
 // ---------------------------------------------------------------- kamera
 let camMode: 'chase' | 'top' = 'chase';
 input.onCamera = () => { camMode = camMode === 'chase' ? 'top' : 'chase'; camera.up.set(0, 1, 0); snapCam = true; };
@@ -148,7 +167,9 @@ renderer.setAnimationLoop(() => {
   if (ready) {
     acc += dt;
     while (acc >= STEP) { car.step(STEP, input, tiles); acc -= STEP; }
+    missions.update(dt);
   }
+  beacon.update(now / 1000, taxi.position);
 
   tileTimer -= dt;
   if (tileTimer <= 0) { tiles.update(car.x, car.y); tileTimer = 0.4; }
@@ -168,10 +189,12 @@ renderer.setAnimationLoop(() => {
 
   hud.speed(car.kmh);
   minimapT -= dt;
-  if (minimapT <= 0) { hud.minimap(tiles, car.x, car.y, car.heading); minimapT = 1 / 20; }
+  if (minimapT <= 0) { const j = missions.job, active = missions.phase === 'pickup' || missions.phase === 'dropoff';
+    hud.minimap(tiles, car.x, car.y, car.heading, active ? missions.route?.pts : null,
+      active && j ? (missions.phase === 'pickup' ? { ...j.fromPt, color: JOB_INFO[j.type].color } : { ...j.toPt, color: '#f7c600' }) : null); minimapT = 1 / 20; }
   renderer.render(scene, camera);
   hud.tick(`${tiles.tiles.size} karo · ${renderer.info.render.calls} çizim · ${quality === 'high' ? 'yüksek' : 'düşük'} (G)${car.offRoad ? ' · yol dışı' : ''}`);
 });
 
 // test / hata ayıklama için
-Object.assign(window, { __game: { car, tiles, renderer, camera } });
+Object.assign(window, { __game: { car, tiles, renderer, camera, missions, router, scene } });

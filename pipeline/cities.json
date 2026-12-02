@@ -2,9 +2,9 @@
   "gaziantep": {
     "name": "Gaziantep",
     "comment": "Şahinbey + Şehitkamil kentsel alanı (köyler hariç, dikdörtgen sınır). Merkez: Gaziantep Kalesi.",
-    "bbox": [37.25, 36.98, 37.50, 37.14],
+    "bbox": [37.25, 36.925, 37.51, 37.14],
     "center": [37.38265, 37.06625],
     "nameFixes": { "Bakircilar Çarsisi": "Bakırcılar Çarşısı" },
-    "mustHavePois": ["Kale", "Zeugma", "Bakırcılar", "Forum"]
+    "mustHavePois": ["Kale", "Zeugma", "Bakırcılar", "Forum", "Havaliman"]
   }
 }

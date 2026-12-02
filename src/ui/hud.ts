@@ -32,7 +32,7 @@ export class Hud {
   }
 
   /** Araç yönü yukarı bakan mini harita. x,y paket koordinatı; heading radyan (doğudan CCW). */
-  minimap(tiles: TileManager, x: number, y: number, heading: number) {
+  minimap(tiles: TileManager, x: number, y: number, heading: number, route?: number[] | null, target?: { x: number; y: number; color: string } | null) {
     const g = this.mm, S = 280, R = 140, sc = 0.55, range = 300;
     g.save();
     g.fillStyle = '#e8e2d6'; g.fillRect(0, 0, S, S);
@@ -54,7 +54,23 @@ export class Hud {
       g.fillStyle = p.type === 'kale' ? '#c9b28a' : '#3ccf7a';
       g.beginPath(); g.arc(p.x, p.y, p.type === 'kale' ? 60 : 9, 0, Math.PI * 2); g.fill();
     }
+    if (route && route.length >= 4) {
+      g.strokeStyle = '#f7c600'; g.lineWidth = 9; g.lineJoin = 'round';
+      g.beginPath(); g.moveTo(x, y);
+      for (let i = 0; i < route.length; i += 2) g.lineTo(route[i], route[i + 1]);
+      g.stroke();
+    }
     g.restore();
+    if (target) {
+      // hedef: harita içindeyse nokta, dışındaysa kenarda ok
+      const rel = Math.atan2(target.y - y, target.x - x) - heading; // + = sol
+      const d = Math.hypot(target.x - x, target.y - y) * sc;
+      let cx = R - Math.sin(rel) * d, cy = R + 40 - Math.cos(rel) * d;
+      const ox = cx - R, oy = cy - R, od = Math.hypot(ox, oy), lim = R - 20;
+      if (od > lim) { cx = R + ox / od * lim; cy = R + oy / od * lim; }
+      g.fillStyle = target.color; g.strokeStyle = '#15161a'; g.lineWidth = 3;
+      g.beginPath(); g.arc(cx, cy, 11, 0, Math.PI * 2); g.fill(); g.stroke();
+    }
     g.fillStyle = '#15161a'; g.beginPath(); g.moveTo(R, R + 40 - 16); g.lineTo(R - 11, R + 40 + 12); g.lineTo(R + 11, R + 40 + 12); g.closePath(); g.fill();
     g.strokeStyle = '#f7c600'; g.lineWidth = 3; g.stroke();
   }

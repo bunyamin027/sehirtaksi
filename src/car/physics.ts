@@ -19,6 +19,7 @@ export const CAR = {
 export class Car {
   x = 0; y = 0; heading = 0; speed = 0; steer = 0;
   offRoad = false; bump = 0; // son çarpışmadan beri geçen süre için darbe gücü
+  crashes = 0; lastImpact = 0;  // görev sistemi hasar için okur
   private prev = { x: 0, y: 0, h: 0 };
 
   place(x: number, y: number, heading: number) { this.x = x; this.y = y; this.heading = heading; this.speed = 0; this.steer = 0; }
@@ -71,6 +72,7 @@ export class Car {
       if (this.hits(world)) this.heading = this.prev.h;
       this.speed *= -0.25;
       this.bump = Math.min(1, impact / 15);
+      if (impact > 2.5) { this.crashes++; this.lastImpact = impact; }
     } else this.bump = Math.max(0, this.bump - dt * 2);
   }
 

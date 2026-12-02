@@ -309,7 +309,8 @@ def main(city: str) -> None:
     WORK.mkdir(parents=True, exist_ok=True)
     cut = WORK / f"{city}.osm.pbf"
     filt = WORK / f"{city}-filtered.osm.pbf"
-    if not cut.exists() or cut.stat().st_mtime < RAW.stat().st_mtime:
+    cfg_mtime = (ROOT / "pipeline/cities.json").stat().st_mtime
+    if not cut.exists() or cut.stat().st_mtime < max(RAW.stat().st_mtime, cfg_mtime):
         b = cfg["bbox"]
         run(["osmium", "extract", "-b", f"{b[0]},{b[1]},{b[2]},{b[3]}", "-s", "complete_ways",
              str(RAW), "-o", str(cut), "--overwrite"])
@@ -346,7 +347,7 @@ def main(city: str) -> None:
                 break
         p["node"] = best
         p["nodeDist"] = round(bd, 1) if best >= 0 else None
-    pois = [p for p in pois if p["node"] >= 0 and p["nodeDist"] < 400]
+    pois = [p for p in pois if p["node"] >= 0 and p["nodeDist"] < (1500 if p["type"] == "havalimani" else 400)]
     for p in pois:
         p["name"] = cfg.get("nameFixes", {}).get(p["name"], p["name"])
     pois.sort(key=lambda p: (POI_PRIORITY.index(p["type"]), p["name"]))
