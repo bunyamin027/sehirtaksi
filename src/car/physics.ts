@@ -1,0 +1,86 @@
+// Arcade araç fiziği. Paket koordinatında çalışır: x doğu, y kuzey, heading = kuzeyden saat yönünde değil,
+// doğudan saat yönünün tersine radyan (yön vektörü = cos, sin).
+
+export interface World {
+  solidAt(x: number, y: number): boolean;
+  roadDistance(x: number, y: number): number;
+}
+export interface Controls { throttle: number; brake: number; steer: number; handbrake: boolean }
+
+export const CAR = {
+  length: 4.5, width: 1.85, wheelBase: 2.85,
+  maxSpeed: 33,        // m/sn ≈ 119 km/sa
+  maxReverse: 8,
+  accel: 6.5, brake: 9, drag: 1.2, roll: 0.8,
+  offRoadMax: 9, offRoadDrag: 2.5,
+  maxSteer: 0.6,
+};
+
+export class Car {
+  x = 0; y = 0; heading = 0; speed = 0; steer = 0;
+  offRoad = false; bump = 0; // son çarpışmadan beri geçen süre için darbe gücü
+  private prev = { x: 0, y: 0, h: 0 };
+
+  place(x: number, y: number, heading: number) { this.x = x; this.y = y; this.heading = heading; this.speed = 0; this.steer = 0; }
+
+  get kmh() { return Math.abs(this.speed) * 3.6; }
+
+  step(dt: number, c: Controls, world: World) {
+    // direksiyon: hız arttıkça azalan açı, yumuşak geçiş
+    const steerLimit = CAR.maxSteer / (1 + Math.abs(this.speed) / 14);
+    const target = c.steer * steerLimit;
+    this.steer += (target - this.steer) * Math.min(1, dt * 8);
+
+    // gaz / fren / geri
+    const fwd = this.speed >= 0;
+    if (c.throttle > 0) {
+      const r = this.speed / CAR.maxSpeed;
+      this.speed += (fwd ? CAR.accel * (1 - r * r) : CAR.brake) * c.throttle * dt;
+    }
+    if (c.brake > 0) {
+      if (this.speed > 0.5) this.speed -= CAR.brake * c.brake * dt;
+      else this.speed = Math.max(-CAR.maxReverse, this.speed - CAR.accel * 0.6 * c.brake * dt);
+    }
+    if (c.handbrake) this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 12 * dt);
+    // sürtünme
+    const roadD = world.roadDistance(this.x, this.y);
+    this.offRoad = roadD > 1.0;
+    // gaz basılıyken hava direnci ivme eğrisinin içinde; bırakınca motor freni + yuvarlanma
+    let drag = c.throttle > 0 ? 0 : CAR.drag * this.speed * Math.abs(this.speed) / CAR.maxSpeed + CAR.roll * Math.sign(this.speed);
+    if (this.offRoad) {
+      drag += CAR.offRoadDrag * Math.sign(this.speed);
+      if (Math.abs(this.speed) > CAR.offRoadMax) drag += (Math.abs(this.speed) - CAR.offRoadMax) * 1.5 * Math.sign(this.speed);
+    }
+    if (c.throttle === 0 && c.brake === 0) {
+      const d = drag * dt; this.speed = Math.abs(d) > Math.abs(this.speed) ? 0 : this.speed - d;
+    } else this.speed -= drag * dt;
+    this.speed = Math.max(-CAR.maxReverse, Math.min(CAR.maxSpeed, this.speed));
+
+    // bisiklet modeli
+    this.prev = { x: this.x, y: this.y, h: this.heading };
+    const yawRate = (this.speed / CAR.wheelBase) * Math.tan(this.steer) * (c.handbrake ? 1.5 : 1);
+    this.heading += yawRate * dt;
+    this.x += Math.cos(this.heading) * this.speed * dt;
+    this.y += Math.sin(this.heading) * this.speed * dt;
+
+    // çarpışma: köşe ve kenar ortası noktaları
+    if (this.hits(world)) {
+      const impact = Math.abs(this.speed);
+      // önce yalnız konumu geri al, dönüşü koru (duvar boyunca kayma hissi)
+      this.x = this.prev.x; this.y = this.prev.y;
+      if (this.hits(world)) this.heading = this.prev.h;
+      this.speed *= -0.25;
+      this.bump = Math.min(1, impact / 15);
+    } else this.bump = Math.max(0, this.bump - dt * 2);
+  }
+
+  private hits(world: World) {
+    const c = Math.cos(this.heading), s = Math.sin(this.heading);
+    const hl = CAR.length / 2 - 0.1, hw = CAR.width / 2 - 0.05;
+    const pts = [[hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw], [hl, 0], [0, hw], [0, -hw], [-hl, 0]];
+    for (const [f, l] of pts) {
+      if (world.solidAt(this.x + c * f - s * l, this.y + s * f + c * l)) return true;
+    }
+    return false;
+  }
+}

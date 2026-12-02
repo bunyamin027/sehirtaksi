@@ -1,6 +1,58 @@
 <!doctype html>
 <html lang="tr">
-<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>Şehir Taksi</title>
-<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}</style></head>
-<body><script type="module" src="/src/main.ts"></script></body>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>Şehir Taksi</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: system-ui, -apple-system, sans-serif;
+    -webkit-user-select: none; user-select: none; touch-action: none; }
+  #app canvas { display: block; }
+  .ov { position: absolute; }
+  #speedo { right: 24px; bottom: 24px; width: 170px; height: 170px; }
+  #mini { left: 24px; bottom: 24px; width: 190px; height: 190px; border-radius: 50%; overflow: hidden;
+    border: 5px solid rgba(18,20,26,.9); box-shadow: 0 14px 40px rgba(0,0,0,.35); }
+  #mini canvas { width: 100%; height: 100%; display: block; }
+  #fps { left: 12px; top: 10px; font: 12px ui-monospace, monospace; color: #fff; background: rgba(0,0,0,.45); padding: 3px 7px; border-radius: 6px; }
+  #credit { right: 12px; top: 10px; font-size: 11px; color: rgba(255,255,255,.85); text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+  #help { left: 12px; top: 36px; font-size: 12px; color: rgba(255,255,255,.85); text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+  #loading { inset: 0; display: flex; align-items: center; justify-content: center; background: #15161a; color: #f7c600;
+    font-size: 22px; font-weight: 800; letter-spacing: 1px; }
+  /* dokunmatik */
+  #touch { display: none; }
+  body.touch #touch { display: block; }
+  body.touch #help { display: none; }
+  body.touch #mini { left: auto; right: 16px; bottom: auto; top: 34px; width: 130px; height: 130px; }
+  body.touch #speedo { right: 50%; transform: translateX(50%); bottom: auto; top: 8px; width: 86px; height: 86px; }
+  .tb { position: absolute; width: 84px; height: 84px; border-radius: 22px; background: rgba(18,20,26,.62);
+    border: 2px solid rgba(255,255,255,.18); color: #fff; font-size: 34px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; touch-action: none; }
+  .tb.on { background: #f7c600; color: #15161a; }
+  .tb.small { width: 52px; height: 52px; font-size: 20px; border-radius: 16px; }
+  [data-ctl=left]  { left: 20px;  bottom: 26px; }
+  [data-ctl=right] { left: 118px; bottom: 26px; }
+  [data-ctl=brake] { right: 118px; bottom: 26px; height: 100px; }
+  [data-ctl=gas]   { right: 20px;  bottom: 26px; height: 130px; }
+  [data-ctl=cam]   { left: 20px; top: 34px; }
+  [data-ctl=reset] { left: 82px; top: 34px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<canvas id="speedo" class="ov" width="250" height="250"></canvas>
+<div id="mini" class="ov"><canvas id="miniC" width="280" height="280"></canvas></div>
+<div id="fps" class="ov"></div>
+<div id="help" class="ov">W/↑ gaz · S/↓ fren/geri · A D yön · Boşluk el freni · C kamera · R yola dön · G grafik</div>
+<div id="credit" class="ov"></div>
+<div id="touch">
+  <div class="tb" data-ctl="left">◀</div>
+  <div class="tb" data-ctl="right">▶</div>
+  <div class="tb" data-ctl="brake">⏷</div>
+  <div class="tb" data-ctl="gas">⏶</div>
+  <div class="tb small" data-ctl="cam">📷</div>
+  <div class="tb small" data-ctl="reset">↺</div>
+</div>
+<div id="loading" class="ov">Şehir yükleniyor…</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
 </html>
