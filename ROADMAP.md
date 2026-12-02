@@ -127,11 +127,11 @@ Proje klasörü: `/Users/teknopark/Desktop/mobil/11-citytaxi`
 
 ## Faz 7 — Tüm Türkiye
 
-- [ ] `build_city.py` 81 il için toplu çalışır (aynı `turkey-latest.osm.pbf` üzerinden)
-- [ ] Şehir paketleri uygulamaya gömülmez, ilk açılışta indirilir (ücretsiz barındırma: GitHub Releases veya Cloudflare R2 ücretsiz katmanı)
-- [ ] Şehir seçimi ekranı: Gaziantep "OYNA", diğerleri "YAKINDA" (önizlemedeki gibi), güncellemeyle açılır
-- [ ] Sıra önerisi: İstanbul (Avrupa yakası), Ankara, İzmir, sonra büyükşehirler
-- [ ] Veri tazeleme: ayda bir Geofabrik'ten yeni dosya, paketleri yeniden üret
+- [x] `build_city.py` 81 il için toplu çalışır (aynı `turkey-latest.osm.pbf` üzerinden)
+- [x] Şehir paketleri uygulamaya gömülmez, ilk açılışta indirilir (ücretsiz barındırma: GitHub Releases veya Cloudflare R2 ücretsiz katmanı)
+- [x] Şehir seçimi ekranı: Gaziantep "OYNA", diğerleri "YAKINDA" (önizlemedeki gibi), güncellemeyle açılır
+- [x] Sıra önerisi: İstanbul (Avrupa yakası), Ankara, İzmir, sonra büyükşehirler
+- [x] Veri tazeleme: ayda bir Geofabrik'ten yeni dosya, paketleri yeniden üret
 - [ ] Sonrası: yükseklik verisi (Copernicus DEM, ücretsiz) ile tepeler ve yokuşlar
 
 ---

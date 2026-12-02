@@ -1,0 +1,9 @@
+{
+  "comment": "Oyunda OYNA olarak açılan şehirler. Diğerleri YAKINDA görünür. Uzak katalog (CDN index.json) güncellenince uygulama güncellemesi gerekmez.",
+  "open": [
+    "gaziantep",
+    "istanbul",
+    "ankara",
+    "izmir"
+  ]
+}

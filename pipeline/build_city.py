@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Şehir paketi üretir: Türkiye PBF → kes → süz → yol grafiği/bina/alan/POI → 512 m karolar.
 
-Kullanım:  .venv/bin/python pipeline/build_city.py gaziantep
+Kullanım:  .venv/bin/python pipeline/build_city.py gaziantep [ankara ...]
+           (81 il için: pipeline/build_all.py)
 
-Çıktı (public/cities/<şehir>/):
+Yapılandırma: pipeline/provinces.json (otomatik) + pipeline/cities.json (elle ayar, öncelikli).
+Çıktı (data/release/cities/<şehir>/, "bundled" olanlar ayrıca public/cities/'e kopyalanır):
   manifest.json   sınırlar, karo listesi, POI'ler, istatistik
   graph.bin       sürülebilir yol grafiği (gzip, ana bağlı bileşen)
   tiles/X_Y.bin   karo geometrisi (gzip)
@@ -114,6 +116,14 @@ def simplify_ring(pts, tol=0.3):
     return out
 
 
+def underground(tags: dict) -> bool:
+    try:
+        layer = float(tags.get("layer", "0").split(";")[0])
+    except ValueError:
+        layer = 0
+    return layer < 0 or tags.get("location") in ("underground", "underwater") or tags.get("building:levels") == "0" and "building:levels:underground" in tags
+
+
 def estimate_height(osm_id: int, tags: dict, area: float) -> float:
     h = tags.get("height", "").replace("m", "").replace(",", ".").strip()
     try:
@@ -212,6 +222,8 @@ def collect(pbf: Path, proj: Proj):
                 if a < 0:  # saat yönünün tersine sabitle
                     pts.reverse(); a = -a
                 if "building" in tags and tags["building"] != "no":
+                    if underground(tags):  # metro istasyonu vb. yolun üstünde kutu olarak çıkmasın
+                        continue
                     if a >= 8:
                         buildings.append((o.orig_id(), estimate_height(o.orig_id(), tags, a), pts))
                 else:
@@ -303,14 +315,49 @@ def tiles_of_polyline(pts):
     return out
 
 
-def main(city: str) -> None:
-    cfg = json.loads((ROOT / "pipeline/cities.json").read_text())[city]
+RELEASE = ROOT / "data/release/cities"
+CFG_FILES = [ROOT / "pipeline/provinces.json", ROOT / "pipeline/cities.json"]
+
+
+def load_configs() -> dict:
+    """Otomatik il yapılandırması + elle yazılan ayarlar (alan alan birleşir)."""
+    out: dict = {}
+    for f in CFG_FILES:
+        if f.exists():
+            for k, v in json.loads(f.read_text()).items():
+                out[k] = {**out.get(k, {}), **v}
+    return out
+
+
+def cut_is_stale(cut: Path) -> bool:
+    newest = max([RAW.stat().st_mtime] + [f.stat().st_mtime for f in CFG_FILES if f.exists()])
+    return not cut.exists() or cut.stat().st_mtime < newest
+
+
+def update_index(city: str, cfg: dict, entry: dict | None) -> None:
+    """data/release/cities/index.json: oyunun şehir seçimi kataloğu."""
+    idx_path = RELEASE / "index.json"
+    idx = json.loads(idx_path.read_text()) if idx_path.exists() else {"cities": {}}
+    if entry is not None:
+        idx["cities"][city] = entry
+    opened = set(json.loads((ROOT / "pipeline/release.json").read_text())["open"])
+    for k, c in idx["cities"].items():
+        c["open"] = k in opened
+    idx["updated"] = time.strftime("%Y-%m-%d")
+    idx_path.parent.mkdir(parents=True, exist_ok=True)
+    idx_path.write_text(json.dumps(idx, ensure_ascii=False, indent=1))
+    # uygulamaya gömülü katalog (çevrimdışı açılış için)
+    (ROOT / "public/cities").mkdir(parents=True, exist_ok=True)
+    (ROOT / "public/cities/index.json").write_text(json.dumps(idx, ensure_ascii=False, indent=1))
+
+
+def main(city: str, cfg: dict | None = None) -> None:
+    cfg = cfg or load_configs()[city]
     t0 = time.time()
     WORK.mkdir(parents=True, exist_ok=True)
     cut = WORK / f"{city}.osm.pbf"
     filt = WORK / f"{city}-filtered.osm.pbf"
-    cfg_mtime = (ROOT / "pipeline/cities.json").stat().st_mtime
-    if not cut.exists() or cut.stat().st_mtime < max(RAW.stat().st_mtime, cfg_mtime):
+    if cut_is_stale(cut):
         b = cfg["bbox"]
         run(["osmium", "extract", "-b", f"{b[0]},{b[1]},{b[2]},{b[3]}", "-s", "complete_ways",
              str(RAW), "-o", str(cut), "--overwrite"])
@@ -363,7 +410,7 @@ def main(city: str) -> None:
     for kind, pts in areas:
         tiles[tile_of(*centroid(pts))]["areas"].append((kind, pts))
 
-    out = ROOT / "public/cities" / city
+    out = RELEASE / city
     if out.exists():
         shutil.rmtree(out)
     (out / "tiles").mkdir(parents=True)
@@ -395,7 +442,7 @@ def main(city: str) -> None:
 
     xs = [t[0] for t in tile_list]; ys = [t[1] for t in tile_list]
     manifest = {
-        "city": city, "name": cfg["name"], "version": 1,
+        "city": city, "name": cfg["name"], "version": int(time.strftime("%Y%m%d%H%M")),
         "attribution": "© OpenStreetMap katkıcıları (ODbL)",
         "center": cfg["center"], "tileSize": TILE,
         "bounds": {"minX": min(xs) * TILE, "minY": min(ys) * TILE,
@@ -412,6 +459,16 @@ def main(city: str) -> None:
     (out / "manifest.json").write_text(mtext)
     total += len(mtext.encode())
 
+    update_index(city, cfg, {
+        "name": cfg["name"], "plate": cfg.get("plate", 0), "version": manifest["version"],
+        "sizeMB": round(total / 1e6, 1), "files": len(tile_list) + 2, "tiles": len(tile_list), "pois": len(pois),
+        "bundled": bool(cfg.get("bundled")),
+    })
+    pub = ROOT / "public/cities" / city
+    if pub.exists():
+        shutil.rmtree(pub)
+    if cfg.get("bundled"):
+        shutil.copytree(out, pub)
     log(f"karo: {len(tile_list)}  POI: {len(pois)}  paket: {total / 1e6:.1f} MB  süre: {time.time() - t0:.0f} sn")
     for key in cfg.get("mustHavePois", []):
         hits = [p["name"] for p in pois if fold(key) in fold(p["name"])]
@@ -419,6 +476,10 @@ def main(city: str) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("Kullanım: build_city.py <şehir>")
-    main(sys.argv[1])
+    if len(sys.argv) < 2:
+        sys.exit("Kullanım: build_city.py <şehir> [şehir ...]")
+    cfgs = load_configs()
+    for c in sys.argv[1:]:
+        if c not in cfgs:
+            sys.exit(f"Bilinmeyen şehir: {c}. Seçenekler: {', '.join(sorted(cfgs))}")
+        main(c, cfgs[c])

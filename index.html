@@ -148,6 +148,27 @@
   [data-ctl=cam]   { left: 20px; top: 34px; }
   [data-ctl=reset] { left: 82px; top: 34px; }
   [data-ctl=horn]  { right: 230px; bottom: 26px; }
+
+  /* şehir seçimi */
+  #citySel { position: fixed; inset: 0; z-index: 60; display: none; flex-direction: column; background: radial-gradient(circle at 20% 0%, #2a2b31, #15161a 70%); color: #fff;
+    padding: max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); font-family: inherit; }
+  #citySel.show { display: flex; }
+  .csHead { display: flex; justify-content: space-between; align-items: center; margin: 4px auto 10px; width: min(640px, 100%); }
+  .csHead b { font-size: 22px; font-weight: 800; }
+  .csSub { color: #f7c600; letter-spacing: 3px; font-size: 12px; font-weight: 700; }
+  .csFind { width: min(640px, 100%); margin: 0 auto 10px; padding: 10px 14px; border-radius: 12px; border: 0; background: #26272d; color: #fff; font-size: 15px; outline: none; }
+  .csList { flex: 1; overflow-y: auto; width: min(640px, 100%); margin: 0 auto; -webkit-overflow-scrolling: touch; }
+  .csRow { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-bottom: 8px; border-radius: 14px; background: #202126; }
+  .csRow.cur { outline: 2px solid #f7c600; }
+  .csRow.soon { opacity: .5; }
+  .csPlate { font-weight: 800; font-size: 13px; color: #15161a; background: #f7c600; border-radius: 6px; padding: 3px 6px; min-width: 22px; text-align: center; }
+  .csRow.soon .csPlate { background: #55575e; color: #ddd; }
+  .csInfo { flex: 1; min-width: 0; } .csInfo b { display: block; font-size: 16px; } .csInfo small { color: rgba(255,255,255,.5); font-size: 12px; }
+  .csBar { height: 4px; background: #33343a; border-radius: 2px; margin-top: 5px; overflow: hidden; } .csBar i { display: block; height: 100%; width: 0; background: #f7c600; }
+  .csRow button { border: 0; border-radius: 10px; padding: 9px 12px; font-weight: 800; font-size: 13px; background: #33343a; color: #fff; white-space: nowrap; }
+  .csRow button.p { background: #f7c600; color: #15161a; } .csRow button:disabled { background: transparent; color: rgba(255,255,255,.55); }
+  .csRow .csDel { background: transparent; padding: 6px; }
+  .csFoot, .csEmpty { text-align: center; color: rgba(255,255,255,.4); font-size: 11px; padding: 8px; }
 </style>
 </head>
 <body>
@@ -199,7 +220,7 @@
 <div id="about" class="ov card">
   <div class="aT">ŞEHİR TAKSİ</div>
   <div class="aSub">Gerçek şehir. Gerçek sokaklar.</div>
-  <div class="tbtns"><button id="aSound"></button><button id="aQuality"></button></div>
+  <div class="tbtns"><button id="aCity" class="p">🏙 Şehir değiştir</button><button id="aSound"></button><button id="aQuality"></button></div>
   <p>Harita verisi <b>© OpenStreetMap katkıcıları</b>, Açık Veritabanı Lisansı (ODbL) ile.<br>
      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></p>
   <p>Yayıncı: Kahramanapp · <a href="https://kahramanapp.com/privacy" target="_blank" rel="noopener">Gizlilik politikası</a></p>
@@ -207,6 +228,7 @@
   <p class="small" id="aVer"></p>
   <div class="tbtns"><button id="aClose" class="p">Kapat</button></div>
 </div>
+<div id="citySel"></div>
 <div id="loading" class="ov">Şehir yükleniyor…</div>
 <script type="module" src="/src/main.ts"></script>
 </body>

@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { Car } from './car/physics';
 import { Input } from './car/input';
 import { makeCar } from './car/taxiModel';
-import { fetchBinary, parseGraph, type Graph, type Manifest } from './world/format';
+import { cachedFetch, fetchBinary, parseGraph, type Graph, type Manifest } from './world/format';
 import { TileManager } from './world/TileManager';
+import { baseOf, lastCity, loadCatalog, setLastCity, stateOf } from './world/cityStore';
+import { pickCity } from './ui/citySelect';
 import { CASTLE_R } from './world/landmarks';
 import { Hud } from './ui/hud';
 import { MissionUi } from './ui/missionUi';
@@ -21,8 +23,17 @@ import { Traffic } from './game/traffic';
 import { Sky } from './world/sky';
 import { Sound } from './audio/sound';
 
-const CITY = new URLSearchParams(location.search).get('city') ?? 'gaziantep';
-const BASE = new URL(`${import.meta.env.BASE_URL}cities/${CITY}/`, location.href).href;
+// ---------------------------------------------------------------- şehir
+const catalog = await loadCatalog();
+const want = new URLSearchParams(location.search).get('city') ?? lastCity();
+let pickReq = false; try { pickReq = sessionStorage.getItem('pickCity') === '1'; sessionStorage.removeItem('pickCity'); } catch { /* */ }
+const playable = (k: string | null) => !!k && !!catalog.cities[k] && stateOf(k, catalog.cities[k]) === 'play';
+const chosen = !pickReq && playable(want) ? { slug: want!, entry: catalog.cities[want!] }
+  : !pickReq && !want && playable('gaziantep') && Object.keys(catalog.cities).length <= 1 ? { slug: 'gaziantep', entry: catalog.cities.gaziantep }
+  : await pickCity(catalog, playable(want) ? want : null);
+const CITY = chosen.slug;
+setLastCity(CITY);
+const BASE = baseOf(CITY, chosen.entry);
 
 // ---------------------------------------------------------------- kalite
 const input = new Input();
@@ -68,7 +79,8 @@ scene.add(ground);
 
 // ---------------------------------------------------------------- veri
 const loadingEl = document.getElementById('loading')!;
-const manifest: Manifest = await (await fetch(BASE + 'manifest.json')).json();
+loadingEl.textContent = `${chosen.entry.name} yükleniyor…`;
+const manifest: Manifest = await (await cachedFetch(BASE + 'manifest.json')).json();
 const graph: Graph = parseGraph(await fetchBinary(BASE + 'graph.bin'));
 document.getElementById('credit')!.textContent = manifest.attribution;
 
@@ -130,7 +142,8 @@ function placeOnRoad(x: number, y: number, maxCls = 9, avoid?: { x: number; y: n
   car.place(best.x, best.y, best.h);
 }
 
-const castle = manifest.pois.find(p => p.type === 'kale');
+// başlangıç: merkeze yakın kale varsa önü (Gaziantep, Ankara), yoksa şehir merkezi
+const castle = manifest.pois.find(p => p.type === 'kale' && Math.hypot(p.x, p.y) < 1500);
 const start = castle ?? { x: 0, y: 0 };
 placeOnRoad(start.x, start.y, 3, castle ? { x: castle.x, y: castle.y, r: CASTLE_R + 40 } : undefined);
 input.onReset = () => placeOnRoad(car.x, car.y);
@@ -196,6 +209,7 @@ const sBtn = document.getElementById('aSound')!;
 const sLabel = () => { sBtn.textContent = `Ses: ${sound.muted ? 'Kapalı' : 'Açık'}`; };
 sLabel(); sBtn.onclick = () => { sound.setMuted(!sound.muted); sLabel(); };
 document.getElementById('aClose')!.onclick = () => about.classList.remove('show');
+document.getElementById('aCity')!.onclick = () => { try { sessionStorage.setItem('pickCity', '1'); } catch { /* */ } location.reload(); };
 document.getElementById('aBtn')!.onclick = () => about.classList.add('show');
 initNative({ back: () => { if (about.classList.contains('show')) { about.classList.remove('show'); return true; } if (garage.isOpen) { garage.close(); return true; } return false; } });
 

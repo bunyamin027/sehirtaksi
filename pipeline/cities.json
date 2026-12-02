@@ -2,9 +2,63 @@
   "gaziantep": {
     "name": "Gaziantep",
     "comment": "Şahinbey + Şehitkamil kentsel alanı (köyler hariç, dikdörtgen sınır). Merkez: Gaziantep Kalesi.",
-    "bbox": [37.25, 36.925, 37.51, 37.14],
-    "center": [37.38265, 37.06625],
-    "nameFixes": { "Bakircilar Çarsisi": "Bakırcılar Çarşısı" },
-    "mustHavePois": ["Kale", "Zeugma", "Bakırcılar", "Forum", "Havaliman"]
+    "bbox": [
+      37.25,
+      36.925,
+      37.51,
+      37.14
+    ],
+    "center": [
+      37.38265,
+      37.06625
+    ],
+    "nameFixes": {
+      "Bakircilar Çarsisi": "Bakırcılar Çarşısı"
+    },
+    "mustHavePois": [
+      "Kale",
+      "Zeugma",
+      "Bakırcılar",
+      "Forum",
+      "Havaliman"
+    ],
+    "bundled": true
+  },
+  "istanbul": {
+    "name": "İstanbul",
+    "comment": "Avrupa yakası merkez (Fatih, Beyoğlu, Beşiktaş, Şişli, Bakırköy). Paket boyutu için sınırlı kutu. Merkez: Taksim.",
+    "bbox": [
+      28.84,
+      40.97,
+      29.06,
+      41.1
+    ],
+    "center": [
+      28.985,
+      41.0369
+    ],
+    "mustHavePois": [
+      "Ayasofya",
+      "Galata",
+      "Topkapı",
+      "Dolmabahçe",
+      "Havaliman"
+    ]
+  },
+  "ankara": {
+    "mustHavePois": [
+      "Anıtkabir",
+      "Kızılay",
+      "Kale",
+      "Havaliman"
+    ]
+  },
+  "izmir": {
+    "mustHavePois": [
+      "Saat Kulesi",
+      "Kemeraltı",
+      "Kordon",
+      "Havaliman"
+    ]
   }
 }

@@ -16,8 +16,19 @@ export interface Manifest {
   pois: Poi[];
 }
 
+/** İndirilmiş şehir paketleri Cache Storage'da (cityStore.ts); önce oraya bak. Pencere ve worker'da çalışır. */
+export async function cachedFetch(url: string): Promise<Response> {
+  if (typeof caches !== 'undefined') {
+    try {
+      const hit = await (await caches.open('sehir-taksi-cities')).match(url);
+      if (hit) return hit;
+    } catch { /* önbellek yok: ağdan */ }
+  }
+  return fetch(url);
+}
+
 export async function fetchBinary(url: string): Promise<ArrayBuffer> {
-  const res = await fetch(url);
+  const res = await cachedFetch(url);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   const buf = await res.arrayBuffer();
   const u8 = new Uint8Array(buf, 0, 2);

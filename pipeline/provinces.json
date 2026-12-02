@@ -1,0 +1,1298 @@
+{
+ "adana": {
+  "name": "Adana",
+  "plate": 1,
+  "center": [
+   35.32529,
+   36.98636
+  ],
+  "bbox": [
+   35.1903,
+   36.8786,
+   35.4602,
+   37.0942
+  ],
+  "radiusKm": 12.0,
+  "population": 2258718
+ },
+ "adiyaman": {
+  "name": "Adıyaman",
+  "plate": 2,
+  "center": [
+   38.2773,
+   37.7603
+  ],
+  "bbox": [
+   38.1747,
+   37.6792,
+   38.3799,
+   37.8414
+  ],
+  "radiusKm": 9.0,
+  "population": 632459
+ },
+ "afyonkarahisar": {
+  "name": "Afyonkarahisar",
+  "plate": 3,
+  "center": [
+   30.5387,
+   38.75686
+  ],
+  "bbox": [
+   30.4291,
+   38.6714,
+   30.6483,
+   38.8423
+  ],
+  "radiusKm": 9.5,
+  "population": 747555
+ },
+ "agri": {
+  "name": "Ağrı",
+  "plate": 4,
+  "center": [
+   43.05049,
+   39.71912
+  ],
+  "bbox": [
+   42.9814,
+   39.666,
+   43.1196,
+   39.7723
+  ],
+  "radiusKm": 5.9,
+  "population": 120390
+ },
+ "amasya": {
+  "name": "Amasya",
+  "plate": 5,
+  "center": [
+   35.83291,
+   40.65032
+  ],
+  "bbox": [
+   35.7636,
+   40.5977,
+   35.9023,
+   40.703
+  ],
+  "radiusKm": 5.9,
+  "population": 114921
+ },
+ "ankara": {
+  "name": "Ankara",
+  "plate": 6,
+  "center": [
+   32.85405,
+   39.92078
+  ],
+  "bbox": [
+   32.7135,
+   39.813,
+   32.9946,
+   40.0286
+  ],
+  "radiusKm": 12.0,
+  "population": 5864049
+ },
+ "antalya": {
+  "name": "Antalya",
+  "plate": 7,
+  "center": [
+   30.70302,
+   36.88657
+  ],
+  "bbox": [
+   30.5682,
+   36.7788,
+   30.8378,
+   36.9944
+  ],
+  "radiusKm": 12.0,
+  "population": 2722103
+ },
+ "artvin": {
+  "name": "Artvin",
+  "plate": 8,
+  "center": [
+   41.82874,
+   41.18308
+  ],
+  "bbox": [
+   41.7736,
+   41.1416,
+   41.8839,
+   41.2246
+  ],
+  "radiusKm": 4.6,
+  "population": 25841
+ },
+ "aydin": {
+  "name": "Aydın",
+  "plate": 9,
+  "center": [
+   27.84359,
+   37.84838
+  ],
+  "bbox": [
+   27.72,
+   37.7508,
+   27.9671,
+   37.9459
+  ],
+  "radiusKm": 10.9,
+  "population": 1119084
+ },
+ "balikesir": {
+  "name": "Balıkesir",
+  "plate": 10,
+  "center": [
+   27.88798,
+   39.64739
+  ],
+  "bbox": [
+   27.7552,
+   39.5451,
+   28.0208,
+   39.7497
+  ],
+  "radiusKm": 11.4,
+  "population": 1284517
+ },
+ "bilecik": {
+  "name": "Bilecik",
+  "plate": 11,
+  "center": [
+   29.97529,
+   40.14351
+  ],
+  "bbox": [
+   29.9157,
+   40.0979,
+   30.0349,
+   40.1891
+  ],
+  "radiusKm": 5.1,
+  "population": 51260
+ },
+ "bingol": {
+  "name": "Bingöl",
+  "plate": 12,
+  "center": [
+   40.49723,
+   38.88613
+  ],
+  "bbox": [
+   40.4152,
+   38.8222,
+   40.5793,
+   38.95
+  ],
+  "radiusKm": 7.1,
+  "population": 269560
+ },
+ "bitlis": {
+  "name": "Bitlis",
+  "plate": 13,
+  "center": [
+   42.10846,
+   38.40205
+  ],
+  "bbox": [
+   42.021,
+   38.3335,
+   42.1959,
+   38.4706
+  ],
+  "radiusKm": 7.6,
+  "population": 352277
+ },
+ "bolu": {
+  "name": "Bolu",
+  "plate": 14,
+  "center": [
+   31.61105,
+   40.7333
+  ],
+  "bbox": [
+   31.5341,
+   40.675,
+   31.688,
+   40.7916
+  ],
+  "radiusKm": 6.5,
+  "population": 184682
+ },
+ "burdur": {
+  "name": "Burdur",
+  "plate": 15,
+  "center": [
+   30.28873,
+   37.72484
+  ],
+  "bbox": [
+   30.2086,
+   37.6614,
+   30.3689,
+   37.7882
+  ],
+  "radiusKm": 7.1,
+  "population": 261401
+ },
+ "bursa": {
+  "name": "Bursa",
+  "plate": 16,
+  "center": [
+   29.0675,
+   40.18257
+  ],
+  "bbox": [
+   28.9264,
+   40.0748,
+   29.2086,
+   40.2904
+  ],
+  "radiusKm": 12.0,
+  "population": 3238618
+ },
+ "canakkale": {
+  "name": "Çanakkale",
+  "plate": 17,
+  "center": [
+   26.40289,
+   40.14627
+  ],
+  "bbox": [
+   26.3308,
+   40.0911,
+   26.475,
+   40.2014
+  ],
+  "radiusKm": 6.1,
+  "population": 143675
+ },
+ "cankiri": {
+  "name": "Çankırı",
+  "plate": 18,
+  "center": [
+   33.62127,
+   40.59719
+  ],
+  "bbox": [
+   33.5444,
+   40.5388,
+   33.6982,
+   40.6556
+  ],
+  "radiusKm": 6.5,
+  "population": 186074
+ },
+ "corum": {
+  "name": "Çorum",
+  "plate": 19,
+  "center": [
+   34.95373,
+   40.54991
+  ],
+  "bbox": [
+   34.8526,
+   40.4731,
+   35.0549,
+   40.6268
+  ],
+  "radiusKm": 8.6,
+  "population": 527863
+ },
+ "denizli": {
+  "name": "Denizli",
+  "plate": 20,
+  "center": [
+   29.09665,
+   37.78279
+  ],
+  "bbox": [
+   28.9758,
+   37.6873,
+   29.2175,
+   37.8783
+  ],
+  "radiusKm": 10.6,
+  "population": 1051056
+ },
+ "diyarbakir": {
+  "name": "Diyarbakır",
+  "plate": 21,
+  "center": [
+   40.23635,
+   37.91622
+  ],
+  "bbox": [
+   40.0997,
+   37.8084,
+   40.373,
+   38.024
+  ],
+  "radiusKm": 12.0,
+  "population": 1804880
+ },
+ "edirne": {
+  "name": "Edirne",
+  "plate": 22,
+  "center": [
+   26.55872,
+   41.67593
+  ],
+  "bbox": [
+   26.4811,
+   41.618,
+   26.6363,
+   41.7339
+  ],
+  "radiusKm": 6.5,
+  "population": 180002
+ },
+ "elazig": {
+  "name": "Elazığ",
+  "plate": 23,
+  "center": [
+   39.22271,
+   38.67472
+  ],
+  "bbox": [
+   39.1215,
+   38.5957,
+   39.3239,
+   38.7537
+  ],
+  "radiusKm": 8.8,
+  "population": 578789
+ },
+ "erzincan": {
+  "name": "Erzincan",
+  "plate": 24,
+  "center": [
+   39.49103,
+   39.74676
+  ],
+  "bbox": [
+   39.4115,
+   39.6856,
+   39.5706,
+   39.8079
+  ],
+  "radiusKm": 6.8,
+  "population": 226032
+ },
+ "erzurum": {
+  "name": "Erzurum",
+  "plate": 25,
+  "center": [
+   41.27277,
+   39.90632
+  ],
+  "bbox": [
+   41.1607,
+   39.8203,
+   41.3849,
+   39.9923
+  ],
+  "radiusKm": 9.6,
+  "population": 762021
+ },
+ "eskisehir": {
+  "name": "Eskişehir",
+  "plate": 26,
+  "center": [
+   30.51912,
+   39.77439
+  ],
+  "bbox": [
+   30.4015,
+   39.684,
+   30.6367,
+   39.8648
+  ],
+  "radiusKm": 10.1,
+  "population": 888828
+ },
+ "gaziantep": {
+  "name": "Gaziantep",
+  "plate": 27,
+  "center": [
+   37.37926,
+   37.06283
+  ],
+  "bbox": [
+   37.2442,
+   36.955,
+   37.5144,
+   37.1706
+  ],
+  "radiusKm": 12.0,
+  "population": 2164134
+ },
+ "giresun": {
+  "name": "Giresun",
+  "plate": 28,
+  "center": [
+   38.38415,
+   40.91763
+  ],
+  "bbox": [
+   38.3132,
+   40.864,
+   38.4551,
+   40.9712
+  ],
+  "radiusKm": 6.0,
+  "population": 125682
+ },
+ "gumushane": {
+  "name": "Gümüşhane",
+  "plate": 29,
+  "center": [
+   39.47573,
+   40.46178
+  ],
+  "bbox": [
+   39.4003,
+   40.4044,
+   39.5511,
+   40.5191
+  ],
+  "radiusKm": 6.4,
+  "population": 172034
+ },
+ "hakkari": {
+  "name": "Hakkari",
+  "plate": 30,
+  "center": [
+   43.73779,
+   37.5767
+  ],
+  "bbox": [
+   43.6573,
+   37.5129,
+   43.8183,
+   37.6405
+  ],
+  "radiusKm": 7.1,
+  "population": 267813
+ },
+ "hatay": {
+  "name": "Hatay",
+  "plate": 31,
+  "center": [
+   36.16376,
+   36.20365
+  ],
+  "bbox": [
+   36.078,
+   36.1344,
+   36.2495,
+   36.2729
+  ],
+  "radiusKm": 7.7,
+  "population": 365402
+ },
+ "isparta": {
+  "name": "Isparta",
+  "plate": 32,
+  "center": [
+   30.55506,
+   37.76367
+  ],
+  "bbox": [
+   30.4636,
+   37.6914,
+   30.6465,
+   37.836
+  ],
+  "radiusKm": 8.0,
+  "population": 427324
+ },
+ "mersin": {
+  "name": "Mersin",
+  "plate": 33,
+  "center": [
+   34.62984,
+   36.79784
+  ],
+  "bbox": [
+   34.4952,
+   36.69,
+   34.7645,
+   36.9056
+  ],
+  "radiusKm": 12.0,
+  "population": 1773852
+ },
+ "istanbul": {
+  "name": "İstanbul",
+  "plate": 34,
+  "center": [
+   28.97587,
+   41.00638
+  ],
+  "bbox": [
+   28.833,
+   40.8986,
+   29.1187,
+   41.1142
+  ],
+  "radiusKm": 12.0,
+  "population": 15701602
+ },
+ "izmir": {
+  "name": "İzmir",
+  "plate": 35,
+  "center": [
+   27.12847,
+   38.41925
+  ],
+  "bbox": [
+   26.9909,
+   38.3115,
+   27.2661,
+   38.5271
+  ],
+  "radiusKm": 12.0,
+  "population": 4493242
+ },
+ "kars": {
+  "name": "Kars",
+  "plate": 36,
+  "center": [
+   43.09475,
+   40.60708
+  ],
+  "bbox": [
+   43.009,
+   40.542,
+   43.1805,
+   40.6722
+  ],
+  "radiusKm": 7.2,
+  "population": 289786
+ },
+ "kastamonu": {
+  "name": "Kastamonu",
+  "plate": 37,
+  "center": [
+   33.77701,
+   41.37654
+  ],
+  "bbox": [
+   33.7056,
+   41.3229,
+   33.8484,
+   41.4301
+  ],
+  "radiusKm": 6.0,
+  "population": 125622
+ },
+ "kayseri": {
+  "name": "Kayseri",
+  "plate": 38,
+  "center": [
+   35.48732,
+   38.7219
+  ],
+  "bbox": [
+   35.3526,
+   38.6168,
+   35.622,
+   38.827
+  ],
+  "radiusKm": 11.7,
+  "population": 1389680
+ },
+ "kirklareli": {
+  "name": "Kırklareli",
+  "plate": 39,
+  "center": [
+   27.22355,
+   41.73702
+  ],
+  "bbox": [
+   27.1373,
+   41.6726,
+   27.3098,
+   41.8014
+  ],
+  "radiusKm": 7.2,
+  "population": 277984
+ },
+ "kirsehir": {
+  "name": "Kırşehir",
+  "plate": 40,
+  "center": [
+   34.16056,
+   39.14611
+  ],
+  "bbox": [
+   34.0814,
+   39.0847,
+   34.2397,
+   39.2075
+  ],
+  "radiusKm": 6.8,
+  "population": 229975
+ },
+ "kocaeli": {
+  "name": "Kocaeli",
+  "plate": 41,
+  "center": [
+   29.95056,
+   40.77211
+  ],
+  "bbox": [
+   29.8584,
+   40.7023,
+   30.0427,
+   40.8419
+  ],
+  "radiusKm": 7.8,
+  "population": 376056
+ },
+ "konya": {
+  "name": "Konya",
+  "plate": 42,
+  "center": [
+   32.49244,
+   37.87273
+  ],
+  "bbox": [
+   32.3559,
+   37.7649,
+   32.629,
+   37.9805
+  ],
+  "radiusKm": 12.0,
+  "population": 2161303
+ },
+ "kutahya": {
+  "name": "Kütahya",
+  "plate": 43,
+  "center": [
+   29.98579,
+   39.41991
+  ],
+  "bbox": [
+   29.8838,
+   39.3411,
+   30.0878,
+   39.4987
+  ],
+  "radiusKm": 8.8,
+  "population": 573642
+ },
+ "malatya": {
+  "name": "Malatya",
+  "plate": 44,
+  "center": [
+   38.31913,
+   38.34868
+  ],
+  "bbox": [
+   38.2086,
+   38.262,
+   38.4297,
+   38.4354
+  ],
+  "radiusKm": 9.6,
+  "population": 781305
+ },
+ "manisa": {
+  "name": "Manisa",
+  "plate": 45,
+  "center": [
+   27.4334,
+   38.61258
+  ],
+  "bbox": [
+   27.296,
+   38.5052,
+   27.5708,
+   38.7199
+  ],
+  "radiusKm": 12.0,
+  "population": 1475353
+ },
+ "kahramanmaras": {
+  "name": "Kahramanmaraş",
+  "plate": 46,
+  "center": [
+   36.92751,
+   37.58127
+  ],
+  "bbox": [
+   36.8047,
+   37.4839,
+   37.0504,
+   37.6786
+  ],
+  "radiusKm": 10.8,
+  "population": 1112634
+ },
+ "mardin": {
+  "name": "Mardin",
+  "plate": 47,
+  "center": [
+   40.73544,
+   37.31326
+  ],
+  "bbox": [
+   40.6672,
+   37.259,
+   40.8037,
+   37.3675
+  ],
+  "radiusKm": 6.0,
+  "population": 133381
+ },
+ "mugla": {
+  "name": "Muğla",
+  "plate": 48,
+  "center": [
+   28.36373,
+   37.21518
+  ],
+  "bbox": [
+   28.3017,
+   37.1658,
+   28.4258,
+   37.2646
+  ],
+  "radiusKm": 5.5,
+  "population": 82717
+ },
+ "mus": {
+  "name": "Muş",
+  "plate": 49,
+  "center": [
+   41.48989,
+   38.73222
+  ],
+  "bbox": [
+   41.4222,
+   38.6794,
+   41.5576,
+   38.785
+  ],
+  "radiusKm": 5.9,
+  "population": 116707
+ },
+ "nevsehir": {
+  "name": "Nevşehir",
+  "plate": 50,
+  "center": [
+   34.71507,
+   38.62504
+  ],
+  "bbox": [
+   34.6317,
+   38.5599,
+   34.7985,
+   38.6902
+  ],
+  "radiusKm": 7.3,
+  "population": 290895
+ },
+ "nigde": {
+  "name": "Niğde",
+  "plate": 51,
+  "center": [
+   34.67645,
+   37.96985
+  ],
+  "bbox": [
+   34.5896,
+   37.9014,
+   34.7633,
+   38.0383
+  ],
+  "radiusKm": 7.6,
+  "population": 351468
+ },
+ "ordu": {
+  "name": "Ordu",
+  "plate": 52,
+  "center": [
+   37.87977,
+   40.98523
+  ],
+  "bbox": [
+   37.7664,
+   40.8996,
+   37.9931,
+   41.0708
+  ],
+  "radiusKm": 9.5,
+  "population": 750588
+ },
+ "rize": {
+  "name": "Rize",
+  "plate": 53,
+  "center": [
+   40.51991,
+   41.02482
+  ],
+  "bbox": [
+   40.4496,
+   40.9718,
+   40.5903,
+   41.0779
+  ],
+  "radiusKm": 5.9,
+  "population": 119828
+ },
+ "sakarya": {
+  "name": "Sakarya",
+  "plate": 54,
+  "center": [
+   30.40203,
+   40.77552
+  ],
+  "bbox": [
+   30.3168,
+   40.711,
+   30.4872,
+   40.84
+  ],
+  "radiusKm": 7.2,
+  "population": 280214
+ },
+ "samsun": {
+  "name": "Samsun",
+  "plate": 55,
+  "center": [
+   36.33206,
+   41.29461
+  ],
+  "bbox": [
+   36.1955,
+   41.192,
+   36.4686,
+   41.3972
+  ],
+  "radiusKm": 11.4,
+  "population": 1295927
+ },
+ "siirt": {
+  "name": "Siirt",
+  "plate": 56,
+  "center": [
+   41.94218,
+   37.92736
+  ],
+  "bbox": [
+   41.8567,
+   37.8599,
+   42.0277,
+   37.9948
+  ],
+  "radiusKm": 7.5,
+  "population": 331980
+ },
+ "sinop": {
+  "name": "Sinop",
+  "plate": 57,
+  "center": [
+   35.15115,
+   42.02658
+  ],
+  "bbox": [
+   35.0888,
+   41.9803,
+   35.2135,
+   42.0729
+  ],
+  "radiusKm": 5.2,
+  "population": 56479
+ },
+ "sivas": {
+  "name": "Sivas",
+  "plate": 58,
+  "center": [
+   37.01452,
+   39.75036
+  ],
+  "bbox": [
+   36.9096,
+   39.6697,
+   37.1195,
+   39.8311
+  ],
+  "radiusKm": 9.0,
+  "population": 621224
+ },
+ "tekirdag": {
+  "name": "Tekirdağ",
+  "plate": 59,
+  "center": [
+   27.51078,
+   40.97812
+  ],
+  "bbox": [
+   27.4307,
+   40.9177,
+   27.5909,
+   41.0386
+  ],
+  "radiusKm": 6.7,
+  "population": 215558
+ },
+ "tokat": {
+  "name": "Tokat",
+  "plate": 60,
+  "center": [
+   36.55216,
+   40.32335
+  ],
+  "bbox": [
+   36.4777,
+   40.2666,
+   36.6266,
+   40.3801
+  ],
+  "radiusKm": 6.3,
+  "population": 164405
+ },
+ "trabzon": {
+  "name": "Trabzon",
+  "plate": 61,
+  "center": [
+   39.73015,
+   41.00546
+  ],
+  "bbox": [
+   39.6136,
+   40.9175,
+   39.8466,
+   41.0934
+  ],
+  "radiusKm": 9.8,
+  "population": 816684
+ },
+ "tunceli": {
+  "name": "Tunceli",
+  "plate": 62,
+  "center": [
+   39.54827,
+   39.10606
+  ],
+  "bbox": [
+   39.4928,
+   39.063,
+   39.6037,
+   39.1491
+  ],
+  "radiusKm": 4.8,
+  "population": 34461
+ },
+ "sanliurfa": {
+  "name": "Şanlıurfa",
+  "plate": 63,
+  "center": [
+   38.79193,
+   37.15962
+  ],
+  "bbox": [
+   38.6567,
+   37.0518,
+   38.9272,
+   37.2674
+  ],
+  "radiusKm": 12.0,
+  "population": 2143020
+ },
+ "usak": {
+  "name": "Uşak",
+  "plate": 64,
+  "center": [
+   29.40584,
+   38.67404
+  ],
+  "bbox": [
+   29.3166,
+   38.6044,
+   29.4951,
+   38.7437
+  ],
+  "radiusKm": 7.8,
+  "population": 374405
+ },
+ "van": {
+  "name": "Van",
+  "plate": 65,
+  "center": [
+   43.39461,
+   38.50088
+  ],
+  "bbox": [
+   43.2691,
+   38.4027,
+   43.5201,
+   38.5991
+  ],
+  "radiusKm": 10.9,
+  "population": 1141015
+ },
+ "yozgat": {
+  "name": "Yozgat",
+  "plate": 66,
+  "center": [
+   34.8081,
+   39.8222
+  ],
+  "bbox": [
+   34.7442,
+   39.7731,
+   34.872,
+   39.8713
+  ],
+  "radiusKm": 5.5,
+  "population": 79611
+ },
+ "zonguldak": {
+  "name": "Zonguldak",
+  "plate": 67,
+  "center": [
+   31.7876,
+   41.45268
+  ],
+  "bbox": [
+   31.7189,
+   41.4012,
+   31.8563,
+   41.5042
+  ],
+  "radiusKm": 5.7,
+  "population": 103079
+ },
+ "aksaray": {
+  "name": "Aksaray",
+  "plate": 68,
+  "center": [
+   34.02691,
+   38.37054
+  ],
+  "bbox": [
+   33.935,
+   38.2985,
+   34.1189,
+   38.4426
+  ],
+  "radiusKm": 8.0,
+  "population": 423011
+ },
+ "bayburt": {
+  "name": "Bayburt",
+  "plate": 69,
+  "center": [
+   40.2205,
+   40.25516
+  ],
+  "bbox": [
+   40.1547,
+   40.205,
+   40.2863,
+   40.3054
+  ],
+  "radiusKm": 5.6,
+  "population": 90154
+ },
+ "karaman": {
+  "name": "Karaman",
+  "plate": 70,
+  "center": [
+   33.21946,
+   37.18085
+  ],
+  "bbox": [
+   33.1411,
+   37.1184,
+   33.2978,
+   37.2433
+  ],
+  "radiusKm": 6.9,
+  "population": 245610
+ },
+ "kirikkale": {
+  "name": "Kırıkkale",
+  "plate": 71,
+  "center": [
+   33.50585,
+   39.84105
+  ],
+  "bbox": [
+   33.4166,
+   39.7725,
+   33.5951,
+   39.9096
+  ],
+  "radiusKm": 7.6,
+  "population": 351684
+ },
+ "batman": {
+  "name": "Batman",
+  "plate": 72,
+  "center": [
+   41.12776,
+   37.88357
+  ],
+  "bbox": [
+   41.0248,
+   37.8024,
+   41.2307,
+   37.9648
+  ],
+  "radiusKm": 9.0,
+  "population": 634491
+ },
+ "sirnak": {
+  "name": "Şırnak",
+  "plate": 73,
+  "center": [
+   42.45703,
+   37.52196
+  ],
+  "bbox": [
+   42.3966,
+   37.4741,
+   42.5174,
+   37.5699
+  ],
+  "radiusKm": 5.3,
+  "population": 69338
+ },
+ "bartin": {
+  "name": "Bartın",
+  "plate": 74,
+  "center": [
+   32.33662,
+   41.63505
+  ],
+  "bbox": [
+   32.2565,
+   41.5751,
+   32.4168,
+   41.695
+  ],
+  "radiusKm": 6.7,
+  "population": 207634
+ },
+ "ardahan": {
+  "name": "Ardahan",
+  "plate": 75,
+  "center": [
+   42.70356,
+   41.1103
+  ],
+  "bbox": [
+   42.6361,
+   41.0595,
+   42.771,
+   41.1611
+  ],
+  "radiusKm": 5.7,
+  "population": 96161
+ },
+ "igdir": {
+  "name": "Iğdır",
+  "plate": 76,
+  "center": [
+   44.0468,
+   39.92188
+  ],
+  "bbox": [
+   43.97,
+   39.863,
+   44.1236,
+   39.9808
+  ],
+  "radiusKm": 6.6,
+  "population": 192785
+ },
+ "yalova": {
+  "name": "Yalova",
+  "plate": 77,
+  "center": [
+   29.26999,
+   40.65825
+  ],
+  "bbox": [
+   29.188,
+   40.5961,
+   29.3519,
+   40.7204
+  ],
+  "radiusKm": 6.9,
+  "population": 241665
+ },
+ "karabuk": {
+  "name": "Karabük",
+  "plate": 78,
+  "center": [
+   32.62312,
+   41.19554
+  ],
+  "bbox": [
+   32.5522,
+   41.1422,
+   32.6941,
+   41.2489
+  ],
+  "radiusKm": 5.9,
+  "population": 123309
+ },
+ "kilis": {
+  "name": "Kilis",
+  "plate": 79,
+  "center": [
+   37.11461,
+   36.71656
+  ],
+  "bbox": [
+   37.0472,
+   36.6625,
+   37.182,
+   36.7706
+  ],
+  "radiusKm": 6.0,
+  "population": 130825
+ },
+ "osmaniye": {
+  "name": "Osmaniye",
+  "plate": 80,
+  "center": [
+   36.25077,
+   37.07336
+  ],
+  "bbox": [
+   36.1725,
+   37.0109,
+   36.3291,
+   37.1358
+  ],
+  "radiusKm": 7.0,
+  "population": 246720
+ },
+ "duzce": {
+  "name": "Düzce",
+  "plate": 81,
+  "center": [
+   31.15954,
+   40.83915
+  ],
+  "bbox": [
+   31.0677,
+   40.7697,
+   31.2514,
+   40.9086
+  ],
+  "radiusKm": 7.7,
+  "population": 370371
+ }
+}
