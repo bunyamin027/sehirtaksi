@@ -387,7 +387,7 @@ addEventListener('resize', () => {
 const clockEl = document.getElementById('clock')!;
 const STEP = 1 / 60;
 let acc = 0, last = performance.now(), tileTimer = 0, ready = false, minimapT = 0;
-let lastSpeed = 0, rollS = 0, pitchS = 0, shake = 0;
+let lastSpeed = 0, rollS = 0, pitchS = 0, shake = 0, pushT = 0;
 tiles.update(car.x, car.y);
 
 renderer.setAnimationLoop(() => {
@@ -406,6 +406,12 @@ renderer.setAnimationLoop(() => {
     acc += dt;
     while (acc >= STEP) { car.step(STEP, input, world); fuel.burn(STEP, input.throttle); acc -= STEP; }
     updateFuel(dt);
+    // gaza basılı ama bir trafik aracına dayanıp kaldıysan, araç 0,7 sn'de çekilir
+    const ahead = car.speed >= -0.1 ? 1 : -1, fx = Math.cos(car.heading) * ahead, fy = Math.sin(car.heading) * ahead;
+    const px = car.x + fx * (car.len / 2 + 0.8), py = car.y + fy * (car.len / 2 + 0.8);
+    const pushing = (input.throttle > 0 || input.brake > 0) && car.kmh < 3 && (traffic.solidAt(px, py) || traffic.solidAt(car.x, car.y));
+    pushT = pushing ? pushT + dt : 0;
+    if (pushT > 0.7) { traffic.clearNear(px, py, 4); traffic.clearNear(car.x, car.y, 3); pushT = 0; }
     traffic.update(dt);
     if (car.crashes !== crashSeen) { crashSeen = car.crashes; sound.crash(car.lastImpact); buzz(car.lastImpact > 8 ? ImpactStyle.Heavy : ImpactStyle.Medium); shake = Math.min(1, car.lastImpact / 10); }
     missions.update(dt);

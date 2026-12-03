@@ -11,7 +11,7 @@ const COLORS = ['#e9e9e9', '#2b2f36', '#8b939b', '#b8231f', '#1f3f73', '#f2f2f2'
 interface Path { pts: Float32Array; cum: Float32Array; len: number }
 interface TCar {
   edge: number; fwd: boolean; s: number; speed: number;
-  x: number; y: number; h: number; color: number; blocked: number; overlap?: number;
+  x: number; y: number; h: number; color: number; blocked: number; overlap?: number; stuckT?: number;
 }
 interface Ped { x0: number; y0: number; dx: number; dy: number; len: number; s: number; dir: number; speed: number; side: number; nx: number; ny: number; push: number; color: number; x: number; y: number; h: number }
 
@@ -119,6 +119,11 @@ export class Traffic {
   }
 
   /** Oyuncu aracı için: nokta bir trafik aracının içinde mi? */
+  /** (x,y) çevresindeki trafik araçlarını kaldır (oyuncu sıkıştığında). */
+  clearNear(x: number, y: number, r: number) {
+    for (let i = this.cars.length - 1; i >= 0; i--) if (Math.hypot(this.cars[i].x - x, this.cars[i].y - y) < r) this.cars.splice(i, 1);
+  }
+
   solidAt(x: number, y: number) {
     for (const c of this.cars) {
       const dx = x - c.x, dy = y - c.y;
@@ -159,7 +164,10 @@ export class Traffic {
       if (gap < 30) target = Math.min(target, Math.max(0, (gap - 7) * 1.1));
       const acc = target > c.speed ? 3 : 7;
       c.speed += Math.sign(target - c.speed) * Math.min(Math.abs(target - c.speed), acc * dt);
-      if (playerAhead && c.speed < 0.5) { c.blocked += dt; if (c.blocked > 2.5) { this.onHonk?.(c.x, c.y); c.blocked = -4; } } else if (!playerAhead) c.blocked = 0;
+      if (playerAhead && c.speed < 0.5) {
+        c.blocked += dt; c.stuckT = (c.stuckT ?? 0) + dt;
+        if (c.blocked > 2.5) { this.onHonk?.(c.x, c.y); c.blocked = -4; }
+      } else if (!playerAhead) { c.blocked = 0; c.stuckT = 0; }
       c.s += c.speed * dt;
       // kenar sonu → sonraki kenarı seç
       while (c.s >= this.path(c.edge).len) {
@@ -178,7 +186,11 @@ export class Traffic {
       // oyuncuyla iç içe kaldıysa (yandan çarpma vb.) bir saniye sonra ortadan kalksın: kimse sıkışmasın
       if (Math.hypot(c.x - P.x, c.y - P.y) < 2.6) { c.overlap = (c.overlap ?? 0) + dt; c.speed = 0; } else c.overlap = 0;
     }
-    for (let i = this.cars.length - 1; i >= 0; i--) if ((this.cars[i].overlap ?? 0) > 1) this.cars.splice(i, 1);
+    // oyuncuyla iç içe ya da oyuncu yüzünden 3 sn'den uzun duran araç kaldırılır (kimse sıkışmasın)
+    for (let i = this.cars.length - 1; i >= 0; i--) {
+      const c = this.cars[i];
+      if ((c.overlap ?? 0) > 1 || ((c.stuckT ?? 0) > 3 && Math.hypot(c.x - P.x, c.y - P.y) < 9)) this.cars.splice(i, 1);
+    }
 
     // yayalar: kaldırımda ileri geri; araç yaklaşınca kenara çekil
     for (const p of this.peds) {

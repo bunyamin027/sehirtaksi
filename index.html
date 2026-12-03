@@ -131,7 +131,7 @@
   .aT { font-size: 26px; font-weight: 900; color: #f7c600; letter-spacing: 1px; } .aSub { color: rgba(255,255,255,.7); margin-bottom: 4px; }
   #about .small { font-size: 11px; color: rgba(255,255,255,.5); }
   /* çentikli ekranlar */
-  body.touch [data-ctl=wheel], body.touch [data-ctl=cam], body.touch #mission { margin-left: env(safe-area-inset-left); }
+  body.touch [data-ctl=left], body.touch [data-ctl=cam], body.touch #mission { margin-left: env(safe-area-inset-left); }
   body.touch [data-ctl=right], body.touch [data-ctl=reset] { margin-left: env(safe-area-inset-left); }
   body.touch [data-ctl=gas], body.touch [data-ctl=brake], body.touch [data-ctl=horn], body.touch #mini, body.touch #money, body.touch #gBtn, body.touch #aBtn, body.touch #garage { margin-right: env(safe-area-inset-right); }
   body.touch .tb { margin-bottom: env(safe-area-inset-bottom); }
@@ -167,9 +167,8 @@
     display: flex; align-items: center; justify-content: center; touch-action: none; }
   .tb.on { background: #f7c600; color: #15161a; }
   .tb.small { width: 52px; height: 52px; font-size: 20px; border-radius: 16px; }
-  [data-ctl=wheel] { left: 18px; bottom: 16px; width: 150px; height: 150px; border-radius: 50%; padding: 10px; box-sizing: border-box; }
-  [data-ctl=wheel] svg { transition: transform .08s linear; pointer-events: none; }
-  [data-ctl=wheel].on { background: rgba(18,20,26,.75); color: inherit; }
+  [data-ctl=left]  { left: 20px;  bottom: 26px; width: 92px; height: 92px; }
+  [data-ctl=right] { left: 124px; bottom: 26px; width: 92px; height: 92px; }
   [data-ctl=brake] { right: 118px; bottom: 26px; height: 100px; }
   [data-ctl=gas]   { right: 20px;  bottom: 26px; height: 130px; }
   [data-ctl=cam]   { left: 16px; top: 10px; }
@@ -233,7 +232,8 @@
   <div class="tbtns"><button id="fGiveUp">Vazgeç</button><button id="fRetry" class="p">📺 Tekrar dene</button></div></div>
 <div id="credit" class="ov"></div>
 <div id="touch">
-  <div class="tb wheel" data-ctl="wheel"><svg viewBox="0 0 100 100" width="100%" height="100%"><circle cx="50" cy="50" r="42" fill="none" stroke="#fff" stroke-width="9" opacity=".9"/><circle cx="50" cy="50" r="11" fill="#fff" opacity=".9"/><path d="M8 50 H39 M61 50 H92 M50 61 V92" stroke="#fff" stroke-width="8" stroke-linecap="round" opacity=".9"/><circle cx="50" cy="8" r="5" fill="#f7c600"/></svg></div>
+  <div class="tb" data-ctl="left">◀</div>
+  <div class="tb" data-ctl="right">▶</div>
   <div class="tb" data-ctl="brake">⏷</div>
   <div class="tb" data-ctl="gas">⏶</div>
   <div class="tb small" data-ctl="cam">📷</div>
