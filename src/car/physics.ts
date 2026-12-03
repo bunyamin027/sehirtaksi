@@ -18,6 +18,8 @@ export const CAR = {
 
 export class Car {
   x = 0; y = 0; heading = 0; speed = 0; steer = 0;
+  /** SUV: yol dışı (kaldırım, toprak) yavaşlatmaz */
+  allTerrain = false;
   offRoad = false; bump = 0; // son çarpışmadan beri geçen süre için darbe gücü
   crashes = 0; lastImpact = 0;  // görev sistemi hasar için okur
   mul = { speed: 1, accel: 1, brake: 1, steer: 1 };
@@ -56,7 +58,7 @@ export class Car {
     this.offRoad = roadD > 1.0;
     // gaz basılıyken hava direnci ivme eğrisinin içinde; bırakınca motor freni + yuvarlanma
     let drag = c.throttle > 0 ? 0 : CAR.drag * this.speed * Math.abs(this.speed) / maxSpeed + CAR.roll * Math.sign(this.speed);
-    if (this.offRoad && !this.reversing) {
+    if (this.offRoad && !this.reversing && !this.allTerrain) {
       drag += CAR.offRoadDrag * Math.sign(this.speed);
       if (Math.abs(this.speed) > CAR.offRoadMax) drag += (Math.abs(this.speed) - CAR.offRoadMax) * 1.5 * Math.sign(this.speed);
     }

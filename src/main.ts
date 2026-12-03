@@ -121,7 +121,7 @@ function applyGarage() {
   scene.remove(taxi); taxi = next; scene.add(taxi);
   headlight.position.set(0, 0.9, model.dims.l / 2); taxi.add(headlight, headlight.target, beam);
   Object.assign(car.mul, effectiveStats(model, upgradesOf(saveData)));
-  car.len = model.dims.l; car.wid = model.dims.w;
+  car.len = model.dims.l; car.wid = model.dims.w; car.allTerrain = !!model.offroad;
 }
 applyGarage();
 
