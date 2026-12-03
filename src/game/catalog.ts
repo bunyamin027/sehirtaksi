@@ -1,7 +1,8 @@
 // Garaj kataloğu: taksiler, boyalar, kaplamalar, yükseltmeler. Fiyatlar oyun parası (₺).
 
 export interface CarStats { speed: number; accel: number; brake: number; steer: number }
-export interface CarDims { l: number; w: number; h: number; cabL: number; cabH: number }
+export type BodyStyle = 'sahin' | 'sedan' | 'hatch' | 'wagon' | 'van' | 'suv' | 'retro';
+export interface CarDims { l: number; w: number; h: number; cabL: number; cabH: number; style?: BodyStyle }
 export interface CarModel {
   id: string; name: string; desc: string; price: number;
   iap?: string;            // yalnız gerçek satın alma ile açılır
@@ -11,16 +12,23 @@ export interface CarModel {
 }
 
 export const CARS: CarModel[] = [
-  { id: 'klasik', name: 'Klasik Taksi', desc: 'Güvenilir sarı sedan. Her işi görür.', price: 0,
-    dims: { l: 4.5, w: 1.85, h: 0.75, cabL: 2.3, cabH: 0.62 }, stats: { speed: 1, accel: 1, brake: 1, steer: 1 } },
-  { id: 'sahin', name: 'Şahin 1.6', desc: 'Kısa ve çevik. Dar sokakların ustası.', price: 6000, level: 2,
-    dims: { l: 4.2, w: 1.7, h: 0.7, cabL: 2.0, cabH: 0.6 }, stats: { speed: 0.95, accel: 1.05, brake: 0.95, steer: 1.2 } },
+  // (id'ler kayıtlarla uyumlu kalsın diye değişmedi: 'sahin' artık hatchback yuvası)
+  { id: 'klasik', name: 'Şahin Taksi', desc: "Türkiye'nin klasik sarı taksisi. Köşeli, sağlam, her işi görür.", price: 0,
+    dims: { l: 4.35, w: 1.7, h: 0.72, cabL: 2.0, cabH: 0.66, style: 'sahin' }, stats: { speed: 1, accel: 1, brake: 1, steer: 1 } },
+  { id: 'sahin', name: 'Mini Hatchback', desc: 'Kısa ve çevik. Dar sokakların ustası.', price: 6000, level: 2,
+    dims: { l: 3.9, w: 1.68, h: 0.72, cabL: 2.0, cabH: 0.68, style: 'hatch' }, stats: { speed: 0.95, accel: 1.08, brake: 1.0, steer: 1.25 } },
+  { id: 'retro', name: 'Retro 70\'ler', desc: 'Kromlu, uzun burunlu nostalji. Turistler bayılır.', price: 9000, level: 3,
+    dims: { l: 4.6, w: 1.75, h: 0.7, cabL: 2.1, cabH: 0.62, style: 'retro' }, stats: { speed: 0.98, accel: 0.95, brake: 0.95, steer: 1.0 } },
+  { id: 'vagon', name: 'Station Vagon', desc: 'Uzun tavan, kocaman bagaj. Havalimanı işlerinin favorisi.', price: 11000, level: 3,
+    dims: { l: 4.6, w: 1.78, h: 0.74, cabL: 2.6, cabH: 0.66, style: 'wagon' }, stats: { speed: 1.02, accel: 0.98, brake: 1.0, steer: 1.0 } },
   { id: 'van', name: 'Dolmuş Van', desc: 'Geniş ve sağlam: çarpmalar daha az yıldız götürür.', price: 15000, level: 4, perk: 'tough',
-    dims: { l: 4.9, w: 1.95, h: 1.05, cabL: 3.3, cabH: 0.75 }, stats: { speed: 0.92, accel: 0.9, brake: 1.0, steer: 0.9 } },
+    dims: { l: 4.9, w: 1.95, h: 1.05, cabL: 3.3, cabH: 0.8, style: 'van' }, stats: { speed: 0.92, accel: 0.9, brake: 1.0, steer: 0.9 } },
+  { id: 'suv', name: 'SUV Taksi', desc: 'Yüksek ve güçlü. Kaldırıma çıksan da yavaşlamaz.', price: 24000, level: 5, perk: 'tough',
+    dims: { l: 4.6, w: 1.9, h: 0.9, cabL: 2.5, cabH: 0.68, style: 'suv' }, stats: { speed: 1.05, accel: 1.1, brake: 1.05, steer: 0.95 } },
   { id: 'elektrik', name: 'Elektrikli', desc: 'Sessiz ve hızlı kalkış.', price: 40000, level: 7,
-    dims: { l: 4.6, w: 1.85, h: 0.72, cabL: 2.5, cabH: 0.6 }, stats: { speed: 1.1, accel: 1.35, brake: 1.1, steer: 1.05 } },
+    dims: { l: 4.6, w: 1.85, h: 0.72, cabL: 2.5, cabH: 0.6, style: 'sedan' }, stats: { speed: 1.1, accel: 1.35, brake: 1.1, steer: 1.05 } },
   { id: 'vip', name: 'VIP Siyah', desc: 'Lüks sedan. VIP işlerde %20 fazla kazanç.', price: 0, iap: 'vip_taxi', perk: 'vip',
-    dims: { l: 4.9, w: 1.9, h: 0.75, cabL: 2.6, cabH: 0.6 }, stats: { speed: 1.15, accel: 1.2, brake: 1.2, steer: 1.1 } },
+    dims: { l: 4.9, w: 1.9, h: 0.75, cabL: 2.6, cabH: 0.6, style: 'sedan' }, stats: { speed: 1.15, accel: 1.2, brake: 1.2, steer: 1.1 } },
 ];
 
 export interface Paint { id: string; name: string; hex: string; price: number }

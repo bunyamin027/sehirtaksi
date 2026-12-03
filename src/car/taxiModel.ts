@@ -1,9 +1,21 @@
 // Taksi modeli (önizlemeden). Ön = +z yönü.
 import * as THREE from 'three';
 import { textTexture } from '../world/textures';
-import type { CarDims } from '../game/catalog';
+import type { BodyStyle, CarDims } from '../game/catalog';
 
-const DEFAULT_DIMS: CarDims = { l: 4.5, w: 1.85, h: 0.75, cabL: 2.3, cabH: 0.62 };
+const DEFAULT_DIMS: CarDims = { l: 4.35, w: 1.7, h: 0.72, cabL: 2.0, cabH: 0.66, style: 'sahin' };
+// Gövde stilleri: kabinin nerede başlayıp bittiği ve cam eğimleri (m)
+//  rear: arka uçtan kabin başlangıcı, rRake: arka cam yatıklığı, hood: kaput boyu, fRake: ön cam yatıklığı,
+//  R: kenar yuvarlatma, nose: burun düşüşü, tail: bagaj kapağı düşüşü, wr: tekerlek yarıçapı, y0: gövde alt yüksekliği
+const STYLE: Record<BodyStyle, { rear: number; rRake: number; hood: number; fRake: number; R: number; nose: number; tail: number; wr: number; y0: number; chrome?: boolean }> = {
+  sahin: { rear: 0.95, rRake: 0.38, hood: 1.15, fRake: 0.48, R: 0.035, nose: 0.06, tail: 0.04, wr: 0.33, y0: 0.3, chrome: true },
+  sedan: { rear: 0.95, rRake: 0.55, hood: 1.0, fRake: 0.85, R: 0.08, nose: 0.26, tail: 0.16, wr: 0.36, y0: 0.3 },
+  hatch: { rear: 0.18, rRake: 0.32, hood: 0.95, fRake: 0.7, R: 0.07, nose: 0.2, tail: 0.1, wr: 0.33, y0: 0.3 },
+  wagon: { rear: 0.15, rRake: 0.14, hood: 1.05, fRake: 0.7, R: 0.06, nose: 0.18, tail: 0.08, wr: 0.35, y0: 0.3 },
+  van: { rear: 0.08, rRake: 0.06, hood: 0.55, fRake: 0.5, R: 0.07, nose: 0.25, tail: 0.04, wr: 0.36, y0: 0.32 },
+  suv: { rear: 0.15, rRake: 0.2, hood: 1.05, fRake: 0.65, R: 0.1, nose: 0.2, tail: 0.08, wr: 0.43, y0: 0.42 },
+  retro: { rear: 1.1, rRake: 0.45, hood: 1.4, fRake: 0.5, R: 0.05, nose: 0.1, tail: 0.05, wr: 0.34, y0: 0.3, chrome: true },
+};
 
 function wrapTexture(wrap: string): THREE.Texture | null {
   const c = document.createElement('canvas'); c.width = 256; c.height = 16; const g = c.getContext('2d')!;
@@ -30,8 +42,11 @@ export function makeCar(color: string, taxi = false, d: CarDims = DEFAULT_DIMS, 
   const glassM = new THREE.MeshStandardMaterial({ color: '#25313d', roughness: 0.08, metalness: 0.7 });
   const trimM = new THREE.MeshStandardMaterial({ color: '#1b1c1f', roughness: 0.7 });
   const chromeM = new THREE.MeshStandardMaterial({ color: '#c9ccd1', roughness: 0.25, metalness: 0.9 });
-  const by = 0.345 + d.h / 2, top = 0.345 + d.h;
-  const L = d.l / 2, y0 = 0.3, R = 0.08; // R: kenar yuvarlatma
+  const wz = d.l / 2 - (d.style === 'van' ? 0.75 : d.style === 'hatch' ? 0.7 : 0.85);
+  const st = STYLE[d.style ?? 'sedan'];
+  const y0 = st.y0, R = st.R, wr = st.wr;
+  const by = y0 + 0.045 + d.h / 2, top = y0 + 0.045 + d.h;
+  const L = d.l / 2;
   // Yan profil (z, y) → genişlik boyunca çekilir, kenarları pahlı: kutu yerine gerçek sedan silueti
   const extrude = (pts: [number, number][], width: number, bevel = R) => {
     const sh = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
@@ -41,16 +56,16 @@ export function makeCar(color: string, taxi = false, d: CarDims = DEFAULT_DIMS, 
     geo.computeVertexNormals();
     return geo;
   };
-  const hoodZ = L - 1.05, belt = top;
+  const belt = top, c1 = L - st.hood, hoodZ = c1 - 0.05;
   // alt gövde: arka tampon → bagaj → bel çizgisi → kaput (öne doğru alçalır) → burun
   const body = new THREE.Mesh(extrude([
-    [-L + R, y0 + 0.1], [-L + R, belt - 0.16], [-L + 0.25, belt - 0.02], [-L + 0.9, belt],
-    [hoodZ, belt], [L - 0.35, belt - 0.1], [L - R, belt - 0.26], [L - R, y0 + 0.14], [L - 0.25, y0],
+    [-L + R, y0 + 0.1], [-L + R, belt - st.tail], [-L + Math.min(0.25, st.rear * 0.5), belt - 0.01], [-L + st.rear, belt],
+    [hoodZ, belt], [L - 0.3, belt - st.nose * 0.35], [L - R, belt - st.nose], [L - R, y0 + 0.14], [L - 0.25, y0],
     [-L + 0.3, y0],
   ], d.w), bodyM);
   // kabin: eğik ön cam (uzun), kısa düz tavan, eğik arka cam
-  const c0 = -L + 0.95, c1 = Math.min(hoodZ + 0.05, c0 + d.cabL + 0.85);
-  const t0 = c0 + 0.55, t1 = c1 - 0.85, ctop = belt + d.cabH;
+  const c0 = -L + st.rear;
+  const t0 = c0 + st.rRake, t1 = c1 - st.fRake, ctop = belt + d.cabH;
   const cab = new THREE.Mesh(extrude([[c0, belt - 0.02], [c1, belt - 0.02], [t1, ctop], [t0, ctop]], d.w - 0.2, 0.06), bodyM);
   // camlar: kabinin üstüne çok az dışarıda ince paneller
   const glass = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, e: THREE.Vector3) => {
@@ -78,7 +93,7 @@ export function makeCar(color: string, taxi = false, d: CarDims = DEFAULT_DIMS, 
     }
   }
   // tamponlar, alt etek, ızgara
-  const bumpF = new THREE.Mesh(new THREE.BoxGeometry(d.w - 0.06, 0.2, 0.14), trimM); bumpF.position.set(0, y0 + 0.12, L - 0.04);
+  const bumpF = new THREE.Mesh(new THREE.BoxGeometry(d.w - 0.06, 0.2, 0.14), st.chrome ? chromeM : trimM); bumpF.position.set(0, y0 + 0.12, L - 0.04);
   const bumpR = bumpF.clone(); bumpR.position.z = -L + 0.04;
   const grille = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.13, 0.04), trimM); grille.position.set(0, belt - 0.2, L - 0.06);
   const plateF = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.12, 0.02), new THREE.MeshStandardMaterial({ color: '#f4f4f4' })); plateF.position.set(0, y0 + 0.12, L + 0.04);
@@ -87,24 +102,30 @@ export function makeCar(color: string, taxi = false, d: CarDims = DEFAULT_DIMS, 
   for (const s of [-1, 1]) {
     const sill = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, d.l - 2.3), trimM); sill.position.set(s * (d.w / 2 - 0.01), y0 + 0.08, 0); bodyG.add(sill);
     // çamurluk kemerleri (koyu yarım halka): tekerlek gövdeye gömülü görünür
-    for (const z of [L - 0.85, -L + 0.85]) {
-      const arch = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.47, 14, 1, 0, Math.PI), trimM);
-      arch.position.set(s * (d.w / 2 + 0.005), 0.36, z); arch.rotation.y = s * Math.PI / 2; bodyG.add(arch);
-      const well = new THREE.Mesh(new THREE.CircleGeometry(0.4, 14, 0, Math.PI), new THREE.MeshBasicMaterial({ color: '#0b0b0c' }));
-      well.position.set(s * (d.w / 2 - 0.004), 0.36, z); well.rotation.y = s * Math.PI / 2; bodyG.add(well);
+    for (const z of [wz, -wz]) {
+      const arch = new THREE.Mesh(new THREE.RingGeometry(wr + 0.04, wr + 0.11, 14, 1, 0, Math.PI), trimM);
+      arch.position.set(s * (d.w / 2 + 0.005), wr, z); arch.rotation.y = s * Math.PI / 2; bodyG.add(arch);
+      const well = new THREE.Mesh(new THREE.CircleGeometry(wr + 0.04, 14, 0, Math.PI), new THREE.MeshBasicMaterial({ color: '#0b0b0c' }));
+      well.position.set(s * (d.w / 2 - 0.004), wr, z); well.rotation.y = s * Math.PI / 2; bodyG.add(well);
     }
     const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.09), bodyM); mirror.position.set(s * (d.w / 2 + 0.08), belt + 0.06, c1 - 0.25); bodyG.add(mirror);
     const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.035, 0.16), chromeM);
     for (const z of [(t0 + t1) / 2 + 0.3, (t0 + t1) / 2 - 0.75]) { const h = handle.clone(); h.position.set(s * (d.w / 2 + 0.005), belt - 0.12, z); bodyG.add(h); }
   }
   const roofY = ctop + 0.06, roofZ = (t0 + t1) / 2;
-  const wheelG = new THREE.CylinderGeometry(0.36, 0.36, 0.26, 18); wheelG.rotateZ(Math.PI / 2);
-  const rimG = new THREE.CylinderGeometry(0.22, 0.22, 0.28, 10); rimG.rotateZ(Math.PI / 2);
+  if (st.chrome) for (const s of [-1, 1]) { // kromlu bel çıtası (Şahin/retro)
+    const tr = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.035, d.l - 0.5), chromeM); tr.position.set(s * (d.w / 2 + 0.004), belt - 0.06, 0); bodyG.add(tr);
+  }
+  if (d.style === 'suv' || d.style === 'wagon') for (const s of [-1, 1]) { // tavan rayları
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, (t1 - t0) * 0.9), trimM); rail.position.set(s * ((d.w - 0.2) / 2 - 0.08), ctop + 0.03, roofZ); bodyG.add(rail);
+  }
+  const wheelG = new THREE.CylinderGeometry(wr, wr, 0.26, 18); wheelG.rotateZ(Math.PI / 2);
+  const rimG = new THREE.CylinderGeometry(wr * 0.6, wr * 0.6, 0.28, 10); rimG.rotateZ(Math.PI / 2);
   const wheelM = new THREE.MeshStandardMaterial({ color: '#1a1a1a', roughness: 0.85 });
   const wheels: THREE.Object3D[] = [];
-  const wx = d.w / 2 - 0.16, wz = d.l / 2 - 0.85;
+  const wx = d.w / 2 - 0.16;
   for (const [x, z] of [[-wx, wz], [wx, wz], [-wx, -wz], [wx, -wz]]) {
-    const pivot = new THREE.Group(); pivot.position.set(x, 0.36, z);
+    const pivot = new THREE.Group(); pivot.position.set(x, wr, z);
     const spin = new THREE.Group(); spin.add(new THREE.Mesh(wheelG, wheelM), new THREE.Mesh(rimG, chromeM));
     pivot.add(spin); g.add(pivot); wheels.push(pivot);
   }
