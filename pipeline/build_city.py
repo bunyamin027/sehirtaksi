@@ -37,11 +37,12 @@ R_EARTH = 6371008.8
 
 # Yol sınıfları: kod, varsayılan genişlik (m)
 ROAD_CLASSES = {
-    "motorway": (0, 14.0), "trunk": (1, 12.0), "primary": (2, 11.0),
-    "secondary": (3, 9.0), "tertiary": (4, 8.0), "unclassified": (5, 6.0),
-    "residential": (6, 6.0), "living_street": (7, 5.0), "service": (8, 4.0),
-    "motorway_link": (9, 6.5), "trunk_link": (9, 6.5), "primary_link": (9, 6.5),
-    "secondary_link": (9, 6.0), "tertiary_link": (9, 6.0),
+    # oyunda araç ölçeğine göre biraz cömert genişlikler (dar sokaklar sürülemiyordu)
+    "motorway": (0, 16.0), "trunk": (1, 14.0), "primary": (2, 13.0),
+    "secondary": (3, 11.0), "tertiary": (4, 9.5), "unclassified": (5, 7.5),
+    "residential": (6, 7.5), "living_street": (7, 6.0), "service": (8, 5.0),
+    "motorway_link": (9, 7.5), "trunk_link": (9, 7.5), "primary_link": (9, 7.5),
+    "secondary_link": (9, 7.0), "tertiary_link": (9, 7.0),
 }
 # Alan türleri
 AREA_KINDS = {
@@ -173,6 +174,7 @@ def collect(pbf: Path, proj: Proj):
     places = []     # mahalle/semt adları
     fuel = []       # akaryakıt istasyonları
     trams = []      # tramvay hatları [(x,y)]
+    way_names = {}  # yol id → sokak adı
     fp = osmium.FileProcessor(str(pbf)).with_areas()
 
     def add_poi(name, typ, x, y, osm):
@@ -243,6 +245,9 @@ def collect(pbf: Path, proj: Proj):
             if ow == "-1":
                 ids.reverse(); pts.reverse(); oneway = True
             roads.append((o.id, cls, width, oneway, ids, pts))
+            nm = o.tags.get("name")
+            if nm:
+                way_names[o.id] = nm
         elif o.is_area():
             tags = {t.k: t.v for t in o.tags}
             osm = ("w" if o.from_way() else "r") + str(o.orig_id())
@@ -268,7 +273,7 @@ def collect(pbf: Path, proj: Proj):
                         cx, cy = centroid(pts)
                         add_poi(tags["name"], t, cx, cy, osm)
                 break  # POI için ilk dış halka yeter; çoklu halkalı alan nadir
-    return roads, buildings, areas, list(pois.values()), places, trams, fuel
+    return roads, buildings, areas, list(pois.values()), places, trams, fuel, way_names
 
 
 # ---------------------------------------------------------------- yol grafiği
@@ -280,13 +285,14 @@ def build_graph(roads):
     node_idx: dict[int, int] = {}
     nodes: list[tuple[float, float]] = []
     edges = []  # (a, b, cls, oneway, length, pts)
+    edge_way = []
 
     def nidx(osm_id, pt):
         if osm_id not in node_idx:
             node_idx[osm_id] = len(nodes); nodes.append(pt)
         return node_idx[osm_id]
 
-    for _, cls, width, oneway, ids, pts in roads:
+    for wid, cls, width, oneway, ids, pts in roads:
         start = 0
         for i in range(1, len(ids)):
             if use[ids[i]] > 1 or i == len(ids) - 1:
@@ -294,6 +300,7 @@ def build_graph(roads):
                 length = sum(math.dist(seg[k], seg[k + 1]) for k in range(len(seg) - 1))
                 if length > 0.01:
                     edges.append((nidx(ids[start], pts[start]), nidx(ids[i], pts[i]), cls, oneway, length, seg))
+                    edge_way.append(wid)
                 start = i
 
     # en büyük bağlı bileşen (yönsüz)
@@ -315,7 +322,8 @@ def build_graph(roads):
     remap = {old: new for new, old in enumerate(keep)}
     g_nodes = [nodes[i] for i in keep]
     g_edges = [(remap[a], remap[b], c, o, l, p) for a, b, c, o, l, p in edges if a in remap]
-    return g_nodes, g_edges, len(nodes), len(edges)
+    g_ways = [w for (a, *_), w in zip(edges, edge_way) if a in remap]
+    return g_nodes, g_edges, len(nodes), len(edges), g_ways
 
 
 # ---------------------------------------------------------------- yazma
@@ -448,12 +456,21 @@ def main(city: str, cfg: dict | None = None) -> None:
 
     proj = Proj(*cfg["center"])
     log("OSM okunuyor…")
-    roads, buildings, areas, pois, places, trams, fuel = collect(filt, proj)
+    roads, buildings, areas, pois, places, trams, fuel, way_names = collect(filt, proj)
     districts = load_districts(cfg, proj)
     log(f"benzinlik: {len(fuel)}  mahalle/semt: {len(places)}  ilçe: {len(districts)}  tramvay: {len(trams)} hat")
     log(f"yol: {len(roads)}  bina: {len(buildings)}  alan: {len(areas)}  POI: {len(pois)}")
 
-    g_nodes, g_edges, all_nodes, all_edges = build_graph(roads)
+    g_nodes, g_edges, all_nodes, all_edges, g_ways = build_graph(roads)
+    # sokak adları: ad tablosu + kenar başına ad indeksi (-1 = adsız)
+    names, name_idx, edge_names = [], {}, []
+    for w in g_ways:
+        nm = way_names.get(w)
+        if nm is None:
+            edge_names.append(-1); continue
+        if nm not in name_idx:
+            name_idx[nm] = len(names); names.append(nm)
+        edge_names.append(name_idx[nm])
     log(f"grafik: {len(g_nodes)}/{all_nodes} düğüm, {len(g_edges)}/{all_edges} kenar (ana bileşen)")
 
     # POI → en yakın grafik düğümü (ızgara araması)
@@ -552,6 +569,8 @@ def main(city: str, cfg: dict | None = None) -> None:
         "places": places,
         "fuel": fuel,
         "districts": districts,
+        "streetNames": names,
+        "edgeNames": edge_names,
         "stats": {"roads": len(roads), "buildings": len(buildings), "areas": len(areas),
                   "graphNodes": len(g_nodes), "graphEdges": len(g_edges),
                   "droppedNodes": all_nodes - len(g_nodes)},

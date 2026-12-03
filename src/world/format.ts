@@ -13,7 +13,8 @@ export interface Manifest {
   city: string; name: string; version: number; attribution: string; tileSize: number;
   center: [number, number];                                   // boylam, enlem
   places?: { name: string; x: number; y: number; k: string }[]; // mahalle/semt noktaları
-  districts?: { name: string; pts: number[] }[];              // mahalle + ilçe sınırları (x,y düz dizi)
+  districts?: { name: string; pts: number[] }[];
+  streetNames?: string[]; edgeNames?: number[];                 // sokak adları, grafik kenarı başına indeks (-1 adsız)              // mahalle + ilçe sınırları (x,y düz dizi)
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
   tiles: [number, number, number, number, number][];
   pois: Poi[];

@@ -3,8 +3,8 @@
   "gaziantep": {
    "name": "Gaziantep",
    "plate": 27,
-   "version": 202612030913,
-   "sizeMB": 10.2,
+   "version": 202612031436,
+   "sizeMB": 10.3,
    "files": 2264,
    "tiles": 2262,
    "pois": 554,
@@ -14,7 +14,7 @@
   "kilis": {
    "name": "Kilis",
    "plate": 79,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 1.5,
    "files": 668,
    "tiles": 666,
@@ -25,8 +25,8 @@
   "istanbul": {
    "name": "İstanbul",
    "plate": 34,
-   "version": 202612030913,
-   "sizeMB": 15.8,
+   "version": 202612031436,
+   "sizeMB": 16.5,
    "files": 982,
    "tiles": 980,
    "pois": 4876,
@@ -36,8 +36,8 @@
   "ankara": {
    "name": "Ankara",
    "plate": 6,
-   "version": 202612030912,
-   "sizeMB": 12.5,
+   "version": 202612031435,
+   "sizeMB": 13.0,
    "files": 3396,
    "tiles": 3394,
    "pois": 2385,
@@ -47,8 +47,8 @@
   "izmir": {
    "name": "İzmir",
    "plate": 35,
-   "version": 202612030913,
-   "sizeMB": 15.9,
+   "version": 202612031437,
+   "sizeMB": 16.4,
    "files": 2169,
    "tiles": 2167,
    "pois": 1665,
@@ -58,8 +58,8 @@
   "adana": {
    "name": "Adana",
    "plate": 1,
-   "version": 202612030912,
-   "sizeMB": 5.8,
+   "version": 202612031435,
+   "sizeMB": 6.1,
    "files": 1907,
    "tiles": 1905,
    "pois": 803,
@@ -69,7 +69,7 @@
   "adiyaman": {
    "name": "Adıyaman",
    "plate": 2,
-   "version": 202612030912,
+   "version": 202612031435,
    "sizeMB": 2.2,
    "files": 1120,
    "tiles": 1118,
@@ -80,7 +80,7 @@
   "afyonkarahisar": {
    "name": "Afyonkarahisar",
    "plate": 3,
-   "version": 202612030912,
+   "version": 202612031435,
    "sizeMB": 2.0,
    "files": 1253,
    "tiles": 1251,
@@ -91,7 +91,7 @@
   "agri": {
    "name": "Ağrı",
    "plate": 4,
-   "version": 202612030912,
+   "version": 202612031435,
    "sizeMB": 0.6,
    "files": 418,
    "tiles": 416,
@@ -102,7 +102,7 @@
   "amasya": {
    "name": "Amasya",
    "plate": 5,
-   "version": 202612030912,
+   "version": 202612031435,
    "sizeMB": 0.8,
    "files": 340,
    "tiles": 338,
@@ -113,8 +113,8 @@
   "antalya": {
    "name": "Antalya",
    "plate": 7,
-   "version": 202612030912,
-   "sizeMB": 5.6,
+   "version": 202612031436,
+   "sizeMB": 5.8,
    "files": 1624,
    "tiles": 1622,
    "pois": 860,
@@ -124,7 +124,7 @@
   "artvin": {
    "name": "Artvin",
    "plate": 8,
-   "version": 202612030912,
+   "version": 202612031436,
    "sizeMB": 0.3,
    "files": 236,
    "tiles": 234,
@@ -135,7 +135,7 @@
   "aydin": {
    "name": "Aydın",
    "plate": 9,
-   "version": 202612030912,
+   "version": 202612031436,
    "sizeMB": 1.7,
    "files": 1083,
    "tiles": 1081,
@@ -146,8 +146,8 @@
   "balikesir": {
    "name": "Balıkesir",
    "plate": 10,
-   "version": 202612030912,
-   "sizeMB": 2.4,
+   "version": 202612031436,
+   "sizeMB": 2.5,
    "files": 1297,
    "tiles": 1295,
    "pois": 265,
@@ -157,7 +157,7 @@
   "bilecik": {
    "name": "Bilecik",
    "plate": 11,
-   "version": 202612030912,
+   "version": 202612031436,
    "sizeMB": 0.4,
    "files": 274,
    "tiles": 272,
@@ -168,7 +168,7 @@
   "bingol": {
    "name": "Bingöl",
    "plate": 12,
-   "version": 202612030912,
+   "version": 202612031436,
    "sizeMB": 0.6,
    "files": 549,
    "tiles": 547,
@@ -179,7 +179,7 @@
   "bitlis": {
    "name": "Bitlis",
    "plate": 13,
-   "version": 202612030912,
+   "version": 202612031436,
    "sizeMB": 0.3,
    "files": 351,
    "tiles": 349,
@@ -190,8 +190,8 @@
   "bolu": {
    "name": "Bolu",
    "plate": 14,
-   "version": 202612030912,
-   "sizeMB": 1.8,
+   "version": 202612031436,
+   "sizeMB": 1.9,
    "files": 748,
    "tiles": 746,
    "pois": 157,
@@ -201,7 +201,7 @@
   "burdur": {
    "name": "Burdur",
    "plate": 15,
-   "version": 202612030912,
+   "version": 202612031436,
    "sizeMB": 0.5,
    "files": 388,
    "tiles": 386,
@@ -212,8 +212,8 @@
   "bursa": {
    "name": "Bursa",
    "plate": 16,
-   "version": 202612030913,
-   "sizeMB": 5.1,
+   "version": 202612031436,
+   "sizeMB": 5.6,
    "files": 1564,
    "tiles": 1562,
    "pois": 973,
@@ -223,8 +223,8 @@
   "canakkale": {
    "name": "Çanakkale",
    "plate": 17,
-   "version": 202612030913,
-   "sizeMB": 0.8,
+   "version": 202612031436,
+   "sizeMB": 0.9,
    "files": 416,
    "tiles": 414,
    "pois": 139,
@@ -234,7 +234,7 @@
   "cankiri": {
    "name": "Çankırı",
    "plate": 18,
-   "version": 202612030913,
+   "version": 202612031436,
    "sizeMB": 0.3,
    "files": 295,
    "tiles": 293,
@@ -245,7 +245,7 @@
   "corum": {
    "name": "Çorum",
    "plate": 19,
-   "version": 202612030913,
+   "version": 202612031436,
    "sizeMB": 1.1,
    "files": 860,
    "tiles": 858,
@@ -256,8 +256,8 @@
   "denizli": {
    "name": "Denizli",
    "plate": 20,
-   "version": 202612030913,
-   "sizeMB": 2.5,
+   "version": 202612031436,
+   "sizeMB": 2.7,
    "files": 1130,
    "tiles": 1128,
    "pois": 447,
@@ -267,8 +267,8 @@
   "diyarbakir": {
    "name": "Diyarbakır",
    "plate": 21,
-   "version": 202612030913,
-   "sizeMB": 3.1,
+   "version": 202612031436,
+   "sizeMB": 3.2,
    "files": 1690,
    "tiles": 1688,
    "pois": 455,
@@ -278,8 +278,8 @@
   "edirne": {
    "name": "Edirne",
    "plate": 22,
-   "version": 202612030913,
-   "sizeMB": 0.8,
+   "version": 202612031436,
+   "sizeMB": 0.9,
    "files": 587,
    "tiles": 585,
    "pois": 225,
@@ -289,8 +289,8 @@
   "elazig": {
    "name": "Elazığ",
    "plate": 23,
-   "version": 202612030913,
-   "sizeMB": 1.9,
+   "version": 202612031436,
+   "sizeMB": 2.0,
    "files": 1197,
    "tiles": 1195,
    "pois": 77,
@@ -300,7 +300,7 @@
   "erzincan": {
    "name": "Erzincan",
    "plate": 24,
-   "version": 202612030913,
+   "version": 202612031436,
    "sizeMB": 0.8,
    "files": 571,
    "tiles": 569,
@@ -311,7 +311,7 @@
   "erzurum": {
    "name": "Erzurum",
    "plate": 25,
-   "version": 202612030913,
+   "version": 202612031436,
    "sizeMB": 1.3,
    "files": 757,
    "tiles": 755,
@@ -322,8 +322,8 @@
   "eskisehir": {
    "name": "Eskişehir",
    "plate": 26,
-   "version": 202612030913,
-   "sizeMB": 4.9,
+   "version": 202612031436,
+   "sizeMB": 5.1,
    "files": 1239,
    "tiles": 1237,
    "pois": 489,
@@ -333,7 +333,7 @@
   "giresun": {
    "name": "Giresun",
    "plate": 28,
-   "version": 202612030913,
+   "version": 202612031436,
    "sizeMB": 0.6,
    "files": 399,
    "tiles": 397,
@@ -344,7 +344,7 @@
   "gumushane": {
    "name": "Gümüşhane",
    "plate": 29,
-   "version": 202612030913,
+   "version": 202612031436,
    "sizeMB": 0.2,
    "files": 244,
    "tiles": 242,
@@ -355,7 +355,7 @@
   "hakkari": {
    "name": "Hakkari",
    "plate": 30,
-   "version": 202612030913,
+   "version": 202612031436,
    "sizeMB": 0.2,
    "files": 215,
    "tiles": 213,
@@ -366,7 +366,7 @@
   "hatay": {
    "name": "Hatay",
    "plate": 31,
-   "version": 202612030913,
+   "version": 202612031436,
    "sizeMB": 3.6,
    "files": 977,
    "tiles": 975,
@@ -377,8 +377,8 @@
   "isparta": {
    "name": "Isparta",
    "plate": 32,
-   "version": 202612030913,
-   "sizeMB": 1.9,
+   "version": 202612031436,
+   "sizeMB": 2.0,
    "files": 618,
    "tiles": 616,
    "pois": 256,
@@ -388,8 +388,8 @@
   "mersin": {
    "name": "Mersin",
    "plate": 33,
-   "version": 202612030913,
-   "sizeMB": 2.5,
+   "version": 202612031436,
+   "sizeMB": 2.7,
    "files": 1375,
    "tiles": 1373,
    "pois": 416,
@@ -399,7 +399,7 @@
   "kars": {
    "name": "Kars",
    "plate": 36,
-   "version": 202612030913,
+   "version": 202612031437,
    "sizeMB": 0.4,
    "files": 518,
    "tiles": 516,
@@ -410,7 +410,7 @@
   "kastamonu": {
    "name": "Kastamonu",
    "plate": 37,
-   "version": 202612030913,
+   "version": 202612031437,
    "sizeMB": 0.7,
    "files": 498,
    "tiles": 496,
@@ -421,8 +421,8 @@
   "kayseri": {
    "name": "Kayseri",
    "plate": 38,
-   "version": 202612030913,
-   "sizeMB": 5.7,
+   "version": 202612031437,
+   "sizeMB": 5.9,
    "files": 1827,
    "tiles": 1825,
    "pois": 1199,
@@ -432,7 +432,7 @@
   "kirklareli": {
    "name": "Kırklareli",
    "plate": 39,
-   "version": 202612030913,
+   "version": 202612031437,
    "sizeMB": 0.9,
    "files": 619,
    "tiles": 617,
@@ -443,7 +443,7 @@
   "kirsehir": {
    "name": "Kırşehir",
    "plate": 40,
-   "version": 202612030913,
+   "version": 202612031437,
    "sizeMB": 0.7,
    "files": 547,
    "tiles": 545,
@@ -454,8 +454,8 @@
   "kocaeli": {
    "name": "Kocaeli",
    "plate": 41,
-   "version": 202612030914,
-   "sizeMB": 4.2,
+   "version": 202612031437,
+   "sizeMB": 4.3,
    "files": 949,
    "tiles": 947,
    "pois": 429,
@@ -465,8 +465,8 @@
   "konya": {
    "name": "Konya",
    "plate": 42,
-   "version": 202612030914,
-   "sizeMB": 5.7,
+   "version": 202612031437,
+   "sizeMB": 5.9,
    "files": 1845,
    "tiles": 1843,
    "pois": 1419,
@@ -476,7 +476,7 @@
   "kutahya": {
    "name": "Kütahya",
    "plate": 43,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 1.0,
    "files": 739,
    "tiles": 737,
@@ -487,8 +487,8 @@
   "malatya": {
    "name": "Malatya",
    "plate": 44,
-   "version": 202612030914,
-   "sizeMB": 4.1,
+   "version": 202612031437,
+   "sizeMB": 4.2,
    "files": 1480,
    "tiles": 1478,
    "pois": 174,
@@ -498,8 +498,8 @@
   "manisa": {
    "name": "Manisa",
    "plate": 45,
-   "version": 202612030914,
-   "sizeMB": 1.7,
+   "version": 202612031437,
+   "sizeMB": 1.8,
    "files": 1439,
    "tiles": 1437,
    "pois": 160,
@@ -509,8 +509,8 @@
   "kahramanmaras": {
    "name": "Kahramanmaraş",
    "plate": 46,
-   "version": 202612030914,
-   "sizeMB": 4.6,
+   "version": 202612031437,
+   "sizeMB": 4.7,
    "files": 1519,
    "tiles": 1517,
    "pois": 234,
@@ -520,7 +520,7 @@
   "mardin": {
    "name": "Mardin",
    "plate": 47,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 0.7,
    "files": 508,
    "tiles": 506,
@@ -531,7 +531,7 @@
   "mugla": {
    "name": "Muğla",
    "plate": 48,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 0.4,
    "files": 303,
    "tiles": 301,
@@ -542,7 +542,7 @@
   "mus": {
    "name": "Muş",
    "plate": 49,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 0.3,
    "files": 304,
    "tiles": 302,
@@ -553,7 +553,7 @@
   "nevsehir": {
    "name": "Nevşehir",
    "plate": 50,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 0.7,
    "files": 520,
    "tiles": 518,
@@ -564,8 +564,8 @@
   "nigde": {
    "name": "Niğde",
    "plate": 51,
-   "version": 202612030914,
-   "sizeMB": 0.8,
+   "version": 202612031437,
+   "sizeMB": 0.9,
    "files": 665,
    "tiles": 663,
    "pois": 74,
@@ -575,7 +575,7 @@
   "ordu": {
    "name": "Ordu",
    "plate": 52,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 1.8,
    "files": 1053,
    "tiles": 1051,
@@ -586,7 +586,7 @@
   "rize": {
    "name": "Rize",
    "plate": 53,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 1.0,
    "files": 390,
    "tiles": 388,
@@ -597,8 +597,8 @@
   "sakarya": {
    "name": "Sakarya",
    "plate": 54,
-   "version": 202612030914,
-   "sizeMB": 2.1,
+   "version": 202612031437,
+   "sizeMB": 2.2,
    "files": 944,
    "tiles": 942,
    "pois": 198,
@@ -608,8 +608,8 @@
   "samsun": {
    "name": "Samsun",
    "plate": 55,
-   "version": 202612030914,
-   "sizeMB": 2.2,
+   "version": 202612031437,
+   "sizeMB": 2.3,
    "files": 1297,
    "tiles": 1295,
    "pois": 462,
@@ -619,7 +619,7 @@
   "siirt": {
    "name": "Siirt",
    "plate": 56,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 0.6,
    "files": 502,
    "tiles": 500,
@@ -630,7 +630,7 @@
   "sinop": {
    "name": "Sinop",
    "plate": 57,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 0.4,
    "files": 149,
    "tiles": 147,
@@ -641,8 +641,8 @@
   "sivas": {
    "name": "Sivas",
    "plate": 58,
-   "version": 202612030914,
-   "sizeMB": 2.3,
+   "version": 202612031437,
+   "sizeMB": 2.4,
    "files": 837,
    "tiles": 835,
    "pois": 339,
@@ -652,8 +652,8 @@
   "tekirdag": {
    "name": "Tekirdağ",
    "plate": 59,
-   "version": 202612030914,
-   "sizeMB": 0.9,
+   "version": 202612031437,
+   "sizeMB": 1.0,
    "files": 447,
    "tiles": 445,
    "pois": 174,
@@ -663,7 +663,7 @@
   "tokat": {
    "name": "Tokat",
    "plate": 60,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 0.6,
    "files": 457,
    "tiles": 455,
@@ -674,8 +674,8 @@
   "trabzon": {
    "name": "Trabzon",
    "plate": 61,
-   "version": 202612030914,
-   "sizeMB": 2.6,
+   "version": 202612031437,
+   "sizeMB": 2.7,
    "files": 867,
    "tiles": 865,
    "pois": 338,
@@ -685,7 +685,7 @@
   "tunceli": {
    "name": "Tunceli",
    "plate": 62,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 0.3,
    "files": 194,
    "tiles": 192,
@@ -696,8 +696,8 @@
   "sanliurfa": {
    "name": "Şanlıurfa",
    "plate": 63,
-   "version": 202612030914,
-   "sizeMB": 5.8,
+   "version": 202612031437,
+   "sizeMB": 5.9,
    "files": 1924,
    "tiles": 1922,
    "pois": 291,
@@ -707,8 +707,8 @@
   "usak": {
    "name": "Uşak",
    "plate": 64,
-   "version": 202612030914,
-   "sizeMB": 1.1,
+   "version": 202612031437,
+   "sizeMB": 1.2,
    "files": 829,
    "tiles": 827,
    "pois": 311,
@@ -718,7 +718,7 @@
   "van": {
    "name": "Van",
    "plate": 65,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 1.7,
    "files": 1002,
    "tiles": 1000,
@@ -729,7 +729,7 @@
   "yozgat": {
    "name": "Yozgat",
    "plate": 66,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 0.3,
    "files": 267,
    "tiles": 265,
@@ -740,7 +740,7 @@
   "zonguldak": {
    "name": "Zonguldak",
    "plate": 67,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 0.6,
    "files": 291,
    "tiles": 289,
@@ -751,8 +751,8 @@
   "aksaray": {
    "name": "Aksaray",
    "plate": 68,
-   "version": 202612030914,
-   "sizeMB": 1.0,
+   "version": 202612031437,
+   "sizeMB": 1.1,
    "files": 650,
    "tiles": 648,
    "pois": 117,
@@ -762,7 +762,7 @@
   "bayburt": {
    "name": "Bayburt",
    "plate": 69,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 0.4,
    "files": 344,
    "tiles": 342,
@@ -773,8 +773,8 @@
   "karaman": {
    "name": "Karaman",
    "plate": 70,
-   "version": 202612030914,
-   "sizeMB": 1.0,
+   "version": 202612031437,
+   "sizeMB": 1.1,
    "files": 767,
    "tiles": 765,
    "pois": 131,
@@ -784,7 +784,7 @@
   "kirikkale": {
    "name": "Kırıkkale",
    "plate": 71,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 1.2,
    "files": 639,
    "tiles": 637,
@@ -795,8 +795,8 @@
   "batman": {
    "name": "Batman",
    "plate": 72,
-   "version": 202612030914,
-   "sizeMB": 2.7,
+   "version": 202612031437,
+   "sizeMB": 2.8,
    "files": 1087,
    "tiles": 1085,
    "pois": 530,
@@ -806,7 +806,7 @@
   "sirnak": {
    "name": "Şırnak",
    "plate": 73,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 0.3,
    "files": 248,
    "tiles": 246,
@@ -817,7 +817,7 @@
   "bartin": {
    "name": "Bartın",
    "plate": 74,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 0.6,
    "files": 620,
    "tiles": 618,
@@ -828,8 +828,8 @@
   "ardahan": {
    "name": "Ardahan",
    "plate": 75,
-   "version": 202612030914,
-   "sizeMB": 0.1,
+   "version": 202612031437,
+   "sizeMB": 0.2,
    "files": 212,
    "tiles": 210,
    "pois": 18,
@@ -839,7 +839,7 @@
   "igdir": {
    "name": "Iğdır",
    "plate": 76,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 0.5,
    "files": 544,
    "tiles": 542,
@@ -850,7 +850,7 @@
   "yalova": {
    "name": "Yalova",
    "plate": 77,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 0.8,
    "files": 428,
    "tiles": 426,
@@ -861,7 +861,7 @@
   "karabuk": {
    "name": "Karabük",
    "plate": 78,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 0.6,
    "files": 342,
    "tiles": 340,
@@ -872,7 +872,7 @@
   "osmaniye": {
    "name": "Osmaniye",
    "plate": 80,
-   "version": 202612030914,
+   "version": 202612031437,
    "sizeMB": 2.5,
    "files": 734,
    "tiles": 732,
@@ -883,8 +883,8 @@
   "duzce": {
    "name": "Düzce",
    "plate": 81,
-   "version": 202612030914,
-   "sizeMB": 1.9,
+   "version": 202612031437,
+   "sizeMB": 2.0,
    "files": 976,
    "tiles": 974,
    "pois": 279,

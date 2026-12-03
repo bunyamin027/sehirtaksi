@@ -109,12 +109,35 @@ export class GpsLine {
   }
 
   /** pts: paket koordinatı [x0,y0,x1,y1,…]; from: çizime başlanacak nokta indeksi */
+  /** GPS'siz sürüş: çizgi hiç gösterilmez */
+  hidden = false;
   set(pts: number[] | null, from = 0, start?: { x: number; y: number }) {
     const g = this.mesh.geometry;
-    if (!pts || pts.length < 4) { g.setDrawRange(0, 0); this.mesh.visible = false; return; }
+    if (!pts || pts.length < 4 || this.hidden) { g.setDrawRange(0, 0); this.mesh.visible = false; return; }
     const P: number[] = [];
-    if (start) P.push(start.x, start.y);
-    for (let i = from * 2; i < pts.length; i += 2) P.push(pts[i], pts[i + 1]);
+    let i0 = from;
+    if (start) {
+      // aracın rotadaki izdüşümünü bul, çizgi aracın önünden (6 m ileriden) başlasın; arkada kalan parça çizilmez
+      let best = Infinity, bi = from, bt = 0;
+      for (let i = from; i < pts.length / 2 - 1; i++) {
+        const ax = pts[i * 2], ay = pts[i * 2 + 1], dx = pts[i * 2 + 2] - ax, dy = pts[i * 2 + 3] - ay;
+        const L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((start.x - ax) * dx + (start.y - ay) * dy) / L2));
+        const d = Math.hypot(ax + dx * t - start.x, ay + dy * t - start.y);
+        if (d < best) { best = d; bi = i; bt = t; }
+      }
+      let need = 6, i = bi, t = bt;
+      while (i < pts.length / 2 - 1) {
+        const dx = pts[i * 2 + 2] - pts[i * 2], dy = pts[i * 2 + 3] - pts[i * 2 + 1], L = Math.hypot(dx, dy);
+        const rest = L * (1 - t);
+        if (rest >= need) { t += need / (L || 1); break; }
+        need -= rest; i++; t = 0;
+      }
+      if (i >= pts.length / 2 - 1) { g.setDrawRange(0, 0); this.mesh.visible = false; return; }
+      P.push(pts[i * 2] + (pts[i * 2 + 2] - pts[i * 2]) * t, pts[i * 2 + 1] + (pts[i * 2 + 3] - pts[i * 2 + 1]) * t);
+      i0 = i + 1;
+    }
+    for (let i = i0 * 2; i < pts.length; i += 2) P.push(pts[i], pts[i + 1]);
+    if (P.length < 4) { g.setDrawRange(0, 0); this.mesh.visible = false; return; }
     const n = P.length / 2, hw = 0.7, y = 0.32;
     const pos = new Float32Array(n * 6), idx: number[] = [];
     for (let i = 0; i < n; i++) {

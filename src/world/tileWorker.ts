@@ -225,6 +225,27 @@ function build(req: TileRequest, d: TileData): TileResult {
     return false;
   };
 
+  // yol üstünde ağaç/lamba olmasın: segmentleri 32 m'lik kovalara dağıt, yakınlık sorgusu
+  const B = 32, buckets = new Map<number, number[]>();
+  for (let i = 0; i < segs.length; i += 6) {
+    const r = segs[i + 4] + 3;
+    const bx0 = Math.floor((Math.min(segs[i], segs[i + 2]) - r) / B), bx1 = Math.floor((Math.max(segs[i], segs[i + 2]) + r) / B);
+    const by0 = Math.floor((Math.min(segs[i + 1], segs[i + 3]) - r) / B), by1 = Math.floor((Math.max(segs[i + 1], segs[i + 3]) + r) / B);
+    for (let bx = bx0; bx <= bx1; bx++) for (let by = by0; by <= by1; by++) {
+      const k = bx * 100003 + by; let a = buckets.get(k); if (!a) buckets.set(k, a = []); a.push(i);
+    }
+  }
+  const onRoad = (x: number, y: number, margin: number) => {
+    const a = buckets.get(Math.floor(x / B) * 100003 + Math.floor(y / B));
+    if (!a) return false;
+    for (const i of a) {
+      const ax = segs[i], ay = segs[i + 1], dx = segs[i + 2] - ax, dy = segs[i + 3] - ay;
+      const L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
+      if (Math.hypot(ax + dx * t - x, ay + dy * t - y) < segs[i + 4] + margin) return true;
+    }
+    return false;
+  };
+
   if (req.trees) {
     // Park/orman ağaçları
     for (const a of d.areas) {
@@ -234,7 +255,7 @@ function build(req: TileRequest, d: TileData): TileResult {
       const count = Math.min(300, Math.floor(Math.abs(polyArea(p)) / (a.k === 1 ? 70 : 140)));
       for (let t = 0; t < count * 2 && trees.length / 4 < 1800; t++) {
         const x = minX + R() * (maxX - minX), y = minY + R() * (maxY - minY);
-        if (pointInPoly(x, y, p) && !inBuilding(x, y)) trees.push(x, -y, 0.8 + R() * 0.5, Math.floor(R() * 4));
+        if (pointInPoly(x, y, p) && !inBuilding(x, y) && !onRoad(x, y, 2)) trees.push(x, -y, 0.8 + R() * 0.5, Math.floor(R() * 4));
         if (t >= count * 2) break;
       }
     }
@@ -249,7 +270,7 @@ function build(req: TileRequest, d: TileData): TileResult {
         for (let s = 6; s < L - 4; s += 13) for (const side of [-1, 1]) {
           if (R() > 0.35) continue;
           const x = x0 + ux * s - uy * off * side, y = y0 + uy * s + ux * off * side;
-          if (!inBuilding(x, y)) trees.push(x, -y, 0.75 + R() * 0.4, Math.floor(R() * 4));
+          if (!inBuilding(x, y) && !onRoad(x, y, 1.6)) trees.push(x, -y, 0.75 + R() * 0.4, Math.floor(R() * 4));
         }
       }
     }
@@ -268,7 +289,7 @@ function build(req: TileRequest, d: TileData): TileResult {
       let s = carry;
       for (; s < L; s += 35) {
         const x = x0 + ux * s + uy * off, y = y0 + uy * s - ux * off;
-        if (!inBuilding(x, y)) lamps.push(x, -y, Math.atan2(ux, -uy));
+        if (!inBuilding(x, y) && !onRoad(x, y, 0.6)) lamps.push(x, -y, Math.atan2(ux, -uy));
       }
       carry = s - L;
     }

@@ -111,6 +111,14 @@ export class Locator {
     this.acc += dt;
     if (this.acc < 0.6) return false;
     this.acc = 0;
+    const { mahalle: mah, ilce } = this.at(x, y);
+    const changed = mah !== this.mahalle || ilce !== this.ilce;
+    this.mahalle = mah; this.ilce = ilce;
+    return changed;
+  }
+
+  /** Herhangi bir noktanın mahallesi/ilçesi (görev hedefini tarif etmek için). */
+  at(x: number, y: number) {
     let mah = '', ilce = '';
     for (const p of this.polys) {
       if (x < p.box[0] || x > p.box[2] || y < p.box[1] || y > p.box[3]) continue;
@@ -123,8 +131,6 @@ export class Locator {
       let bd = 900;
       for (const p of this.m.places ?? []) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; mah = p.name; } }
     }
-    const changed = mah !== this.mahalle || ilce !== this.ilce;
-    this.mahalle = mah; this.ilce = ilce;
-    return changed;
+    return { mahalle: mah, ilce };
   }
 }

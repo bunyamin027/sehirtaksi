@@ -3,6 +3,7 @@ import { JOB_INFO, type Job, type MissionView, type Result } from '../game/missi
 import { levelOf, type SaveData } from '../game/save';
 
 const $ = (id: string) => document.getElementById(id)!;
+const esc = (t: string) => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
 const tl = (n: number) => '₺' + Math.round(n).toLocaleString('tr-TR');
 const mmss = (s: number) => { const v = Math.max(0, Math.ceil(s)); return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; };
 const dist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace('.', ',')} km` : `${Math.round(m / 10) * 10} m`);
@@ -14,6 +15,8 @@ export class MissionUi implements MissionView {
   private doneT = 0;
   /** reklamsız ise düğme metni değişir */
   noAds = () => false;
+  /** hedefin semti/sokağı (GPS'siz bulabilmek için) */
+  describe: (p: { x: number; y: number }) => string = () => '';
 
   constructor(private h: { accept(): void; decline(): void; double(amount: number): void; retry(): void; giveUp(): void }) {
     $('nAccept').addEventListener('click', () => h.accept());
@@ -31,7 +34,8 @@ export class MissionUi implements MissionView {
   offer(j: Job) {
     const info = JOB_INFO[j.type];
     $('nTitle').textContent = `${j.from.name} önünde yolcu bekliyor`;
-    $('nSub').textContent = `→ ${j.to.name} · ${dist(j.tripLen)} · ${tl(j.fare)}`;
+    const d = this.describe(j.toPt);
+    $('nSub').textContent = `→ ${j.to.name}${d ? ` (${d})` : ''} · ${dist(j.tripLen)} · ${tl(j.fare)}`;
     const tag = $('nTag'); tag.textContent = info.label; tag.style.background = info.color;
     $('notif').classList.add('show');
   }
@@ -43,7 +47,8 @@ export class MissionUi implements MissionView {
     if (key !== this.lastActive) {
       this.lastActive = key;
       $('mLbl').textContent = phase === 'pickup' ? `YOLCUYU AL · ${info.label}` : `HEDEFE GÖTÜR · ${info.label}`;
-      $('mFrom').textContent = j.from.name; $('mTo').textContent = j.to.name;
+      const sub = (pt: { x: number; y: number }) => { const d = this.describe(pt); return d ? `<small>${d}</small>` : ''; };
+      $('mFrom').innerHTML = esc(j.from.name) + sub(j.fromPt); $('mTo').innerHTML = esc(j.to.name) + sub(j.toPt);
       $('mFromRow').style.opacity = phase === 'pickup' ? '1' : '.45';
       $('mFare').textContent = tl(j.fare);
       $('mission').classList.add('show'); $('timer').classList.add('show');

@@ -93,7 +93,8 @@ tiles.detailRadius = HIGH ? 650 : 380;
 const hud = new Hud(manifest.pois);
 const labels = new LandmarkLabels(scene, manifest.pois);
 const locator = new Locator(manifest);
-const whereEl = document.getElementById('where')!;
+const whereEl = document.getElementById('where')!, bannerEl = document.getElementById('banner')!;
+let streetT = 0;
 const buzz = (style: ImpactStyle) => { if (Capacitor.isNativePlatform()) Haptics.impact({ style }).catch(() => {}); else navigator.vibrate?.(30); };
 
 // ---------------------------------------------------------------- araç
@@ -179,7 +180,28 @@ missions = new Missions(car, router, manifest.pois, saveData, ui, beacon, gps);
 missions.onEvent = ev => {
   if (ev === 'offer') sound.offer(); else if (ev === 'pickup') { sound.ding(); buzz(ImpactStyle.Light); } else if (ev === 'paid') { sound.cash(); buzz(ImpactStyle.Medium); }
 };
-missions.fareMul = j => (j.type === 'vip' && CARS.find(c => c.id === saveData.car)?.perk === 'vip' ? 1.2 : 1);
+missions.fareMul = j => (j.type === 'vip' && CARS.find(c => c.id === saveData.car)?.perk === 'vip' ? 1.2 : 1) * (navOff ? 1.3 : 1);
+// sokak adı: en yakın grafik kenarının adı
+function streetAt(x: number, y: number, r = 30) {
+  const h = router.nearestEdge(x, y, r), i = h ? manifest.edgeNames?.[h.edge] ?? -1 : -1;
+  return i >= 0 ? manifest.streetNames![i] : '';
+}
+ui.describe = p => {
+  const { mahalle, ilce } = locator.at(p.x, p.y), st = streetAt(p.x, p.y, 60);
+  return [st, mahalle && `${mahalle} Mah.`, !mahalle ? ilce : ''].filter(Boolean).join(' · ');
+};
+// GPS'siz sürüş: yol çizgisi ve mini harita rotası gizlenir, ücret %30 fazla
+let navOff = localStorage.getItem('navOff') === '1';
+const navBtn = document.getElementById('navBtn')!;
+function applyNav() {
+  gps.hidden = navOff; if (navOff) gps.set(null);
+  navBtn.classList.toggle('off', navOff); navBtn.textContent = navOff ? '🧭̸' : '🧭';
+}
+navBtn.onclick = () => {
+  navOff = !navOff; localStorage.setItem('navOff', navOff ? '1' : '0'); applyNav();
+  ui.toast(navOff ? "GPS kapalı: yolu kendin bul, ücret +%30" : 'GPS açık');
+};
+applyNav();
 Object.defineProperty(missions, 'crashTolerance', { get: () => (CARS.find(c => c.id === saveData.car)?.perk === 'tough' ? 2 : 1) });
 missions.onTrip = info => {
   if (saveData.trips === 0) setTimeout(() => askNotificationPermission(), 4000); // ilk yolculuktan sonra
@@ -337,12 +359,16 @@ let snapCam = true;
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 
 function updateCamera(dt: number) {
-  const fx = Math.cos(car.heading), fz = -Math.sin(car.heading);
+  // kamera yönü yumuşak döner, konumu araca katı bağlı (gecikmeli takip titreme yapıyordu)
+  let d = rH - camH; d = Math.atan2(Math.sin(d), Math.cos(d));
+  camH += d * Math.min(1, dt * 7);
+  if (snapCam) camH = rH;
+  const fx = Math.cos(camH), fz = -Math.sin(camH);
   const cp = taxi.position;
   if (camMode === 'chase') {
     // hızlandıkça biraz uzaklaşır ve alçalır; virajda bakış yönü direksiyona doğru kayar
     const back = 7.6 + car.kmh * 0.035, side = car.steer * Math.min(1, car.kmh / 40) * 2.2;
-    const sx = Math.sin(car.heading), sz = Math.cos(car.heading);
+    const sx = Math.sin(camH), sz = Math.cos(camH);
     tmp.set(cp.x - fx * back, cp.y + 3.1 + car.kmh * 0.008, cp.z - fz * back);
     tmp2.set(cp.x + fx * 7 - sx * side, cp.y + 1.3, cp.z + fz * 7 - sz * side);
   } else if (camMode === 'garage') {
@@ -356,7 +382,7 @@ function updateCamera(dt: number) {
     tmp.set(cp.x - fx * 15, 150, cp.z - fz * 15);
     tmp2.set(cp.x + fx * 10, 0, cp.z + fz * 10);
   }
-  const k = snapCam ? 1 : 1 - Math.exp(-dt * (camMode === 'top' ? 3 : 6));
+  const k = snapCam || camMode === 'chase' ? 1 : 1 - Math.exp(-dt * (camMode === 'top' ? 3 : 6));
   camPos.lerp(tmp, k); camLook.lerp(tmp2, k);
   // kamera binanın içine girmesin: araca doğru yaklaştır
   if (camMode === 'chase') {
@@ -387,6 +413,9 @@ addEventListener('resize', () => {
 const clockEl = document.getElementById('clock')!;
 const STEP = 1 / 60;
 let acc = 0, last = performance.now(), tileTimer = 0, ready = false, minimapT = 0;
+// fizik 60 Hz sabit adımla, çizim ekran hızında: iki adım arası ara-değerleme (kare kare görünmesin)
+let prevX = car.x, prevY = car.y, prevH = car.heading, rH = car.heading, camH = car.heading;
+const noJob = new Set<string>(), jobNames = new Set<string>();
 let lastSpeed = 0, rollS = 0, pitchS = 0, shake = 0, pushT = 0;
 tiles.update(car.x, car.y);
 
@@ -404,7 +433,7 @@ renderer.setAnimationLoop(() => {
   input.update();
   if (ready && !paused) {
     acc += dt;
-    while (acc >= STEP) { car.step(STEP, input, world); fuel.burn(STEP, input.throttle); acc -= STEP; }
+    while (acc >= STEP) { prevX = car.x; prevY = car.y; prevH = car.heading; car.step(STEP, input, world); fuel.burn(STEP, input.throttle); acc -= STEP; }
     updateFuel(dt);
     // gaza basılı ama bir trafik aracına dayanıp kaldıysan, araç 0,7 sn'de çekilir
     const ahead = car.speed >= -0.1 ? 1 : -1, fx = Math.cos(car.heading) * ahead, fy = Math.sin(car.heading) * ahead;
@@ -418,12 +447,16 @@ renderer.setAnimationLoop(() => {
   }
   beacon.update(now / 1000, taxi.position, paused ? 0 : dt);
 
+  if (ready) tiles.flush(); else for (let i = 0; i < 4; i++) tiles.flush();
   tileTimer -= dt;
   if (tileTimer <= 0) { tiles.update(car.x, car.y); tileTimer = 0.4; }
 
   // araç modeli
-  taxi.position.set(car.x, 0.18, -car.y);
-  taxi.rotation.y = car.heading + Math.PI / 2;
+  const al = paused || !ready ? 1 : acc / STEP;
+  let dh = car.heading - prevH; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
+  rH = prevH + dh * al;
+  taxi.position.set(prevX + (car.x - prevX) * al, 0.18, -(prevY + (car.y - prevY) * al));
+  taxi.rotation.y = rH + Math.PI / 2;
   // gövde: virajda dışa yatar, gaz/frende arkaya/öne eğilir, çarpınca sarsılır
   const lat = car.speed * car.speed / 2.85 * Math.tan(car.steer);            // yanal ivme
   const lon = dt > 0 ? (car.speed - lastSpeed) / dt : 0; lastSpeed = car.speed;
@@ -449,19 +482,31 @@ renderer.setAnimationLoop(() => {
   sun.target.position.copy(taxi.position);
   ground.position.set(Math.round(car.x / 50) * 50, 0, -Math.round(car.y / 50) * 50);
 
-  labels.update(dt, car.x, car.y, new Set(missions.job ? [missions.job.from.name, missions.job.to.name] : []));
-  if (locator.update(dt, car.x, car.y)) {
-    whereEl.innerHTML = locator.mahalle || locator.ilce
-      ? `<b>${locator.mahalle || locator.ilce}</b>${locator.mahalle && locator.ilce ? `<small>${locator.ilce}</small>` : ''}` : '';
-    whereEl.classList.toggle('show', !!(locator.mahalle || locator.ilce));
-    whereEl.classList.remove('pop'); void whereEl.offsetWidth; whereEl.classList.add('pop');
+  let hidden = noJob;
+  if (missions.job) { jobNames.clear(); jobNames.add(missions.job.from.name); jobNames.add(missions.job.to.name); hidden = jobNames; }
+  labels.update(dt, car.x, car.y, hidden);
+  const prevMah = locator.mahalle;
+  const areaChanged = locator.update(dt, car.x, car.y);
+  streetT -= dt;
+  if (areaChanged || streetT <= 0) {
+    streetT = 0.5;
+    const st = streetAt(car.x, car.y, 18);
+    const area = [locator.mahalle && `${locator.mahalle} Mah.`, locator.ilce].filter(Boolean).join(' · ');
+    const html = st || area ? `<b>${st || locator.mahalle || locator.ilce}</b>${st && area ? `<small>${area}</small>` : !st && locator.mahalle && locator.ilce ? `<small>${locator.ilce}</small>` : ''}` : '';
+    if (html !== whereEl.innerHTML) whereEl.innerHTML = html;
+    whereEl.classList.toggle('show', !!html);
+    if (areaChanged && locator.mahalle && locator.mahalle !== prevMah && ready) {
+      // yeni mahalleye girince büyük karşılama yazısı
+      bannerEl.innerHTML = `<small>${locator.ilce || manifest.name}</small>${locator.mahalle}<em>MAHALLESİ</em>`;
+      bannerEl.classList.remove('show'); void bannerEl.offsetWidth; bannerEl.classList.add('show');
+    }
   }
   hud.speed(car.kmh, fuel.ratio, car.reversing);
   minimapT -= dt;
   if (minimapT <= 0) { const j = missions.job, active = missions.phase === 'pickup' || missions.phase === 'boarding' || missions.phase === 'dropoff';
     if (fuelNav) hud.minimap(tiles, car.x, car.y, car.heading, null, { x: fuelNav.x, y: fuelNav.y, color: '#2f80ed' });
-    else hud.minimap(tiles, car.x, car.y, car.heading, active ? missions.route?.pts : null,
-      active && j ? (missions.phase !== 'dropoff' ? { ...j.fromPt, color: JOB_INFO[j.type].color } : { ...j.toPt, color: '#f7c600' }) : null); minimapT = 1 / 20; }
+    else hud.minimap(tiles, car.x, car.y, car.heading, active && !navOff ? missions.route?.pts : null,
+      active && j ? (missions.phase !== 'dropoff' ? { ...j.fromPt, color: JOB_INFO[j.type].color } : { ...j.toPt, color: '#f7c600' }) : null); minimapT = 1 / 10; }
   renderer.render(scene, camera);
   hud.tick(`${tiles.tiles.size} karo · ${renderer.info.render.calls} çizim · ${quality === 'high' ? 'yüksek' : 'düşük'} (G)${car.offRoad ? ' · yol dışı' : ''}`);
 });

@@ -62,7 +62,7 @@ export class TileManager {
     };
     for (let i = 0; i < workerCount; i++) {
       const w = new Worker(new URL('./tileWorker.ts', import.meta.url), { type: 'module' });
-      w.onmessage = (e: MessageEvent<TileResult>) => { this.busy[i] = 0; this.onResult(e.data); this.pump(); };
+      w.onmessage = (e: MessageEvent<TileResult>) => { this.busy[i] = 0; this.results.push(e.data); this.pump(); };
       w.onerror = e => { this.lastError = 'worker: ' + (e.message || 'yüklenemedi'); };
       this.workers.push(w); this.busy.push(0);
     }
@@ -137,6 +137,10 @@ export class TileManager {
     g.computeBoundingSphere();
     return g;
   }
+
+  private results: TileResult[] = [];
+  /** Her karede en fazla bir karo sahneye eklenir (birden çok karo aynı karede takılma yapıyordu). */
+  flush() { const r = this.results.shift(); if (r) this.onResult(r); }
 
   private onResult(r: TileResult) {
     const k = `${r.tx}_${r.ty}`;
