@@ -11,7 +11,7 @@ const COLORS = ['#e9e9e9', '#2b2f36', '#8b939b', '#b8231f', '#1f3f73', '#f2f2f2'
 interface Path { pts: Float32Array; cum: Float32Array; len: number }
 interface TCar {
   edge: number; fwd: boolean; s: number; speed: number;
-  x: number; y: number; h: number; color: number; blocked: number;
+  x: number; y: number; h: number; color: number; blocked: number; overlap?: number;
 }
 interface Ped { x0: number; y0: number; dx: number; dy: number; len: number; s: number; dir: number; speed: number; side: number; nx: number; ny: number; push: number; color: number; x: number; y: number; h: number }
 
@@ -175,7 +175,10 @@ export class Traffic {
         c.edge = opts[k].edge; c.fwd = opts[k].fwd;
       }
       this.pose(c.edge, c.fwd, c.s, c);
+      // oyuncuyla iç içe kaldıysa (yandan çarpma vb.) bir saniye sonra ortadan kalksın: kimse sıkışmasın
+      if (Math.hypot(c.x - P.x, c.y - P.y) < 2.6) { c.overlap = (c.overlap ?? 0) + dt; c.speed = 0; } else c.overlap = 0;
     }
+    for (let i = this.cars.length - 1; i >= 0; i--) if ((this.cars[i].overlap ?? 0) > 1) this.cars.splice(i, 1);
 
     // yayalar: kaldırımda ileri geri; araç yaklaşınca kenara çekil
     for (const p of this.peds) {

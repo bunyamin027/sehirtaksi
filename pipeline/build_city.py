@@ -63,9 +63,12 @@ POI_TYPES = {
     ("amenity", "place_of_worship"): "cami", ("tourism", "hotel"): "otel",
     ("amenity", "bus_station"): "otogar", ("aeroway", "aerodrome"): "havalimani",
     ("railway", "station"): "istasyon", ("amenity", "townhall"): "resmi",
+    ("leisure", "park"): "park", ("leisure", "stadium"): "stadyum",
 }
-POI_PRIORITY = ["kale", "muze", "carsi", "avm", "havalimani", "otogar", "istasyon",
-                "hastane", "universite", "turistik", "otel", "resmi", "cami", "okul"]
+POI_PRIORITY = ["kale", "muze", "havalimani", "universite", "teknopark", "carsi", "avm", "stadyum",
+                "otogar", "istasyon", "hastane", "park", "turistik", "otel", "resmi", "cami", "okul"]
+TRAM_CLASS = 10  # karolarda yol listesinde taşınır ama grafiğe girmez
+TECHNO = ("teknopark", "teknokent", "technopark", "technocity", "teknoloji geliştirme", "teknoloji gelistirme")
 
 
 def fold(s: str) -> str:
@@ -167,6 +170,9 @@ def collect(pbf: Path, proj: Proj):
     buildings = []  # (osm_id, height, [(x,y)])
     areas = []      # (kind, [(x,y)])
     pois = {}       # ad → dict
+    places = []     # mahalle/semt adları
+    fuel = []       # akaryakıt istasyonları
+    trams = []      # tramvay hatları [(x,y)]
     fp = osmium.FileProcessor(str(pbf)).with_areas()
 
     def add_poi(name, typ, x, y, osm):
@@ -175,18 +181,44 @@ def collect(pbf: Path, proj: Proj):
             pois[name] = {"name": name, "type": typ, "x": round(x, 1), "y": round(y, 1), "osm": osm}
 
     def poi_type(tags):
+        if any(w in fold(tags.get("name", "")) for w in TECHNO):
+            return "teknopark"
+        if tags.get("amenity") == "place_of_worship" and tags.get("religion", "muslim") != "muslim":
+            return "turistik"
         for (k, v), t in POI_TYPES.items():
             if tags.get(k) == v:
                 return t
         return None
 
     for o in fp:
+        if o.tags.get("amenity") == "fuel" and (o.is_node() or o.is_area()):
+            if o.is_node() and o.location.valid():
+                fx, fy = proj(o.location.lon, o.location.lat)
+            elif o.is_area():
+                ring = next(iter(o.outer_rings()), None)
+                pts = [proj(n.lon, n.lat) for n in ring if n.location.valid()] if ring is not None else []
+                if len(pts) < 3:
+                    continue
+                fx, fy = centroid(pts)
+            else:
+                continue
+            fuel.append({"name": o.tags.get("name") or o.tags.get("brand") or "Akaryakıt İstasyonu",
+                         "x": round(fx, 1), "y": round(fy, 1)})
+            continue
         if o.is_node():
             if "name" in o.tags:
                 t = poi_type(o.tags)
                 if t and o.location.valid():
                     x, y = proj(o.location.lon, o.location.lat)
                     add_poi(o.tags["name"], t, x, y, f"n{o.id}")
+            pl = o.tags.get("place")
+            if pl in ("suburb", "neighbourhood", "quarter") and "name" in o.tags and o.location.valid():
+                x, y = proj(o.location.lon, o.location.lat)
+                places.append({"name": o.tags["name"], "x": round(x), "y": round(y), "k": pl[0]})
+        elif o.is_way() and o.tags.get("railway") in ("tram", "light_rail") and o.tags.get("tunnel") != "yes":
+            pts = [proj(n.lon, n.lat) for n in o.nodes if n.location.valid()]
+            if len(pts) >= 2:
+                trams.append(pts)
         elif o.is_way():
             hw = o.tags.get("highway")
             if hw not in ROAD_CLASSES or o.tags.get("area") == "yes":
@@ -236,7 +268,7 @@ def collect(pbf: Path, proj: Proj):
                         cx, cy = centroid(pts)
                         add_poi(tags["name"], t, cx, cy, osm)
                 break  # POI için ilk dış halka yeter; çoklu halkalı alan nadir
-    return roads, buildings, areas, list(pois.values())
+    return roads, buildings, areas, list(pois.values()), places, trams, fuel
 
 
 # ---------------------------------------------------------------- yol grafiği
@@ -334,6 +366,54 @@ def cut_is_stale(cut: Path) -> bool:
     return not cut.exists() or cut.stat().st_mtime < newest
 
 
+BOUNDS6 = WORK / "admin6.osm.pbf"
+
+
+_A6: list | None = None
+
+
+class _Ring:  # pyosmium nesneleri döngü dışında yaşamaz: halkaları kopyala
+    def __init__(self, o):
+        self.tags = {"boundary": o.tags.get("boundary"), "name": o.tags.get("name")}
+        self.rings = [[_N(n.lon, n.lat) for n in r if n.location.valid()] for r in o.outer_rings()]
+    def is_area(self): return True
+    def outer_rings(self): return self.rings
+
+
+class _N:
+    __slots__ = ("lon", "lat")
+    def __init__(self, lon, lat): self.lon, self.lat = lon, lat
+    class location:  # noqa: N801
+        @staticmethod
+        def valid(): return True
+
+
+def _admin6():
+    global _A6
+    if _A6 is None:
+        _A6 = [_Ring(o) for o in osmium.FileProcessor(str(BOUNDS6)).with_areas() if o.is_area()]
+    return _A6
+
+
+def load_districts(cfg: dict, proj: Proj) -> list:
+    """İlçe sınırları (admin_level=6): tüm Türkiye'den bir kez süzülür, şehir kutusuna değenler alınır."""
+    if not BOUNDS6.exists() or BOUNDS6.stat().st_mtime < RAW.stat().st_mtime:
+        run(["osmium", "tags-filter", str(RAW), "r/admin_level=6", "-o", str(BOUNDS6), "--overwrite"])
+    b = cfg["bbox"]
+    out = []
+    for o in _admin6():
+        if not o.is_area() or o.tags.get("boundary") != "administrative" or "name" not in o.tags:
+            continue
+        for ring in o.outer_rings():
+            ll = [(n.lon, n.lat) for n in ring if n.location.valid()]
+            if len(ll) < 3 or max(p[0] for p in ll) < b[0] or min(p[0] for p in ll) > b[2] \
+                    or max(p[1] for p in ll) < b[1] or min(p[1] for p in ll) > b[3]:
+                continue
+            pts = simplify_ring([proj(*p) for p in ll], tol=25)
+            out.append({"name": o.tags["name"], "pts": [round(v) for p in pts for v in p]})
+    return out
+
+
 def update_index(city: str, cfg: dict, entry: dict | None) -> None:
     """data/release/cities/index.json: oyunun şehir seçimi kataloğu."""
     idx_path = RELEASE / "index.json"
@@ -364,11 +444,13 @@ def main(city: str, cfg: dict | None = None) -> None:
     run(["osmium", "tags-filter", str(cut),
          "nwr/highway", "nwr/building", "nwr/landuse", "nwr/leisure", "nwr/natural=water,wood",
          "nwr/historic", "nwr/tourism", "nwr/amenity", "nwr/shop=mall", "nwr/aeroway=aerodrome",
-         "nwr/railway=station", "-o", str(filt), "--overwrite"])
+         "nwr/railway=station,tram,light_rail", "n/place=suburb,neighbourhood,quarter", "-o", str(filt), "--overwrite"])
 
     proj = Proj(*cfg["center"])
     log("OSM okunuyor…")
-    roads, buildings, areas, pois = collect(filt, proj)
+    roads, buildings, areas, pois, places, trams, fuel = collect(filt, proj)
+    districts = load_districts(cfg, proj)
+    log(f"benzinlik: {len(fuel)}  mahalle/semt: {len(places)}  ilçe: {len(districts)}  tramvay: {len(trams)} hat")
     log(f"yol: {len(roads)}  bina: {len(buildings)}  alan: {len(areas)}  POI: {len(pois)}")
 
     g_nodes, g_edges, all_nodes, all_edges = build_graph(roads)
@@ -394,6 +476,18 @@ def main(city: str, cfg: dict | None = None) -> None:
                 break
         p["node"] = best
         p["nodeDist"] = round(bd, 1) if best >= 0 else None
+    # benzinlikler de en yakın yol düğümüne bağlanır (aynı ızgara araması)
+    for p in fuel:
+        best, bd = -1, 1e18
+        gx, gy = int(p["x"] // 100), int(p["y"] // 100)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for i in grid.get((gx + dx, gy + dy), ()):
+                    d = math.dist(g_nodes[i], (p["x"], p["y"]))
+                    if d < bd:
+                        best, bd = i, d
+        p["node"] = best
+    fuel = [p for p in fuel if p["node"] >= 0]
     pois = [p for p in pois if p["node"] >= 0 and p["nodeDist"] < (1500 if p["type"] == "havalimani" else 400)]
     for p in pois:
         p["name"] = cfg.get("nameFixes", {}).get(p["name"], p["name"])
@@ -405,6 +499,10 @@ def main(city: str, cfg: dict | None = None) -> None:
         for t, parts in tiles_of_polyline(pts).items():
             for part in parts:
                 tiles[t]["roads"].append((cls, width, oneway, part))
+    for pts in trams:
+        for t, parts in tiles_of_polyline(pts).items():
+            for part in parts:
+                tiles[t]["roads"].append((TRAM_CLASS, 3.0, False, part))
     for _, h, pts in buildings:
         tiles[tile_of(*centroid(pts))]["buildings"].append((h, pts))
     for kind, pts in areas:
@@ -451,6 +549,9 @@ def main(city: str, cfg: dict | None = None) -> None:
         "areaKinds": ["park", "orman", "su", "spor", "mezarlik", "otopark"],
         "tiles": tile_list,
         "pois": pois,
+        "places": places,
+        "fuel": fuel,
+        "districts": districts,
         "stats": {"roads": len(roads), "buildings": len(buildings), "areas": len(areas),
                   "graphNodes": len(g_nodes), "graphEdges": len(g_edges),
                   "droppedNodes": all_nodes - len(g_nodes)},

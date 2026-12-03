@@ -15,6 +15,7 @@ export interface SaveData {
   lastLogin: string; loginStreak: number; loginClaimed: string;
   daily: DailyState | null;
   totalKm: number;
+  fuel: number;          // depodaki litre
 }
 
 const KEY = 'sehir-taksi-save-v1';
@@ -22,7 +23,7 @@ const DEFAULT: SaveData = {
   money: 0, xp: 0, trips: 0, bestStreak: 0, stars: 0,
   car: 'klasik', ownedCars: ['klasik'], paint: 'sari', ownedPaints: ['sari'], wrap: 'dama', ownedWraps: ['dama', 'duz'],
   upgrades: {}, noAds: false,
-  lastLogin: '', loginStreak: 0, loginClaimed: '', daily: null, totalKm: 0,
+  lastLogin: '', loginStreak: 0, loginClaimed: '', daily: null, totalKm: 0, fuel: 24,
 };
 
 export function load(): SaveData {

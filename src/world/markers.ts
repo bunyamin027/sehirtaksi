@@ -1,11 +1,19 @@
 // Görev işaretleri: ışık sütunu, yolcu figürü, yol üstü GPS çizgisi.
 import * as THREE from 'three';
 
+type Walk = { fx: number; fy: number; tx: number; ty: number; t: number; dur: number; fade: boolean; done?: () => void };
+
 export class Beacon {
   readonly group = new THREE.Group();
   private beam: THREE.Mesh;
   private ring: THREE.Mesh;
-  private person: THREE.Group;
+  /** Yolcu figürü dünyada ayrı durur: ışık sütunu kalksa da yürüyebilir. */
+  readonly person = new THREE.Group();
+  private legs: THREE.Mesh[] = [];
+  private arm: THREE.Mesh;
+  private mats: THREE.MeshStandardMaterial[] = [];
+  private walk: Walk | null = null;
+  private waiting = false;
 
   constructor(scene: THREE.Scene) {
     this.beam = new THREE.Mesh(
@@ -16,39 +24,76 @@ export class Beacon {
       new THREE.RingGeometry(9, 11, 40).rotateX(-Math.PI / 2).translate(0, 0.4, 0),
       new THREE.MeshBasicMaterial({ color: '#3ccf7a', transparent: true, opacity: 0.85, depthWrite: false }),
     );
-    // basit yolcu figürü
-    this.person = new THREE.Group();
-    const skin = new THREE.MeshStandardMaterial({ color: '#d9a066' });
-    const cloth = new THREE.MeshStandardMaterial({ color: '#2f5fa8' });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.9, 4, 8), cloth); body.position.y = 1.0;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 8), skin); head.position.y = 1.85;
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.6, 3, 6), cloth); arm.position.set(0.42, 1.75, 0); arm.rotation.z = -0.4;
-    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.6, 0.3), new THREE.MeshStandardMaterial({ color: '#6b4a2e' })); bag.position.set(-0.55, 0.35, 0);
-    this.person.add(body, head, arm, bag);
+    const mk = (c: string) => { const m = new THREE.MeshStandardMaterial({ color: c, transparent: true }); this.mats.push(m); return m; };
+    const skin = mk('#d9a066'), cloth = mk('#2f5fa8'), pants = mk('#2b2f38');
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.55, 4, 8), cloth); body.position.y = 1.25;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 8), skin); head.position.y = 1.86;
+    for (const sx of [-0.13, 0.13]) {
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.6, 3, 6).translate(0, -0.4, 0), pants);
+      leg.position.set(sx, 0.85, 0); this.legs.push(leg); this.person.add(leg);
+    }
+    this.arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.55, 3, 6).translate(0, -0.3, 0), cloth); this.arm.position.set(0.38, 1.55, 0);
+    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.55, 0.28), mk('#6b4a2e')); bag.position.set(-0.5, 0.45, 0);
+    this.person.add(body, head, this.arm, bag);
     this.person.traverse(o => { o.castShadow = true; });
-    this.person.userData.arm = arm;
-    this.group.add(this.beam, this.ring, this.person);
+    this.person.visible = false;
+    scene.add(this.person);
+    this.group.add(this.beam, this.ring);
     this.group.visible = false;
     scene.add(this.group);
   }
+
+  private opacity(v: number) { for (const m of this.mats) m.opacity = v; }
 
   show(x: number, y: number, color: string, withPerson: boolean, personAt?: { x: number; y: number }) {
     this.group.position.set(x, 0, -y);
     (this.beam.material as THREE.MeshBasicMaterial).color.set(color);
     (this.ring.material as THREE.MeshBasicMaterial).color.set(color);
-    this.person.visible = withPerson;
-    if (personAt) this.person.position.set(personAt.x - x, 0, -(personAt.y - y));
-    else this.person.position.set(0, 0, 0);
     this.group.visible = true;
+    if (withPerson) {
+      const p = personAt ?? { x, y };
+      this.walk = null; this.waiting = true; this.opacity(1);
+      this.person.position.set(p.x, 0, -p.y); this.person.visible = true;
+    }
   }
-  hide() { this.group.visible = false; }
+  hide() { this.group.visible = false; if (!this.walk) { this.person.visible = false; this.waiting = false; } }
 
-  update(t: number, carPos?: THREE.Vector3) {
-    if (!this.group.visible) return;
-    this.ring.scale.setScalar(1 + Math.sin(t * 3) * 0.06);
-    const arm = this.person.userData.arm as THREE.Mesh;
-    arm.rotation.z = -0.4 - Math.abs(Math.sin(t * 5)) * 0.5; // el sallıyor
-    if (carPos) this.person.lookAt(carPos.x, 0, carPos.z);
+  /** Yolcu (x,y)'ye yürüsün. fade: varınca kaybolsun (araca bindi / uzaklaştı). */
+  walkTo(x: number, y: number, speed: number, fade: boolean, done?: () => void) {
+    const fx = this.person.position.x, fy = -this.person.position.z;
+    const dur = Math.max(0.6, Math.hypot(x - fx, y - fy) / speed);
+    this.walk = { fx, fy, tx: x, ty: y, t: 0, dur, fade, done };
+    this.waiting = false; this.person.visible = true; this.opacity(1);
+  }
+  /** Yürüyüşü yarıda kes: yolcu olduğu yerde beklemeye döner. */
+  stopWalk() { if (this.walk) { this.walk = null; this.waiting = true; } }
+  /** Yolcuyu araç kapısında belirt (iniş). */
+  placePerson(x: number, y: number) { this.walk = null; this.waiting = false; this.person.position.set(x, 0, -y); this.person.visible = true; this.opacity(1); }
+  get walking() { return !!this.walk; }
+
+  update(t: number, carPos?: THREE.Vector3, dt = 1 / 60) {
+    if (this.group.visible) this.ring.scale.setScalar(1 + Math.sin(t * 3) * 0.06);
+    if (!this.person.visible) return;
+    const w = this.walk;
+    if (w) {
+      w.t += dt;
+      const k = Math.min(1, w.t / w.dur);
+      const x = w.fx + (w.tx - w.fx) * k, y = w.fy + (w.ty - w.fy) * k;
+      this.person.position.set(x, Math.abs(Math.sin(t * 9)) * 0.05, -y);
+      this.person.rotation.y = Math.atan2(w.tx - w.fx, -(w.ty - w.fy)) + Math.PI; // yürüme yönüne bak
+      const sw = Math.sin(t * 9) * 0.55;
+      this.legs[0].rotation.x = sw; this.legs[1].rotation.x = -sw; this.arm.rotation.set(-sw * 0.6, 0, 0);
+      if (w.fade && k > 0.75) this.opacity(1 - (k - 0.75) / 0.25);
+      if (k >= 1) {
+        this.walk = null;
+        this.legs.forEach(l => l.rotation.x = 0);
+        if (w.fade) this.person.visible = false; else this.waiting = true;
+        w.done?.();
+      }
+    } else if (this.waiting) {
+      this.arm.rotation.set(Math.PI, 0, -0.3 - Math.abs(Math.sin(t * 5)) * 0.5); // el sallıyor
+      if (carPos) this.person.lookAt(carPos.x, 0, carPos.z);
+    }
   }
 }
 

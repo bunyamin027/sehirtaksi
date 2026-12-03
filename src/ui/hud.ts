@@ -16,10 +16,11 @@ export class Hud {
     this.mm = (document.getElementById('miniC') as HTMLCanvasElement).getContext('2d')!;
   }
 
-  speed(kmh: number) {
-    const v = Math.round(kmh);
-    if (v === this.lastKmh) return;
-    this.lastKmh = v;
+  speed(kmh: number, fuel = 1, reverse = false) {
+    const v = Math.round(kmh), f = Math.round(fuel * 100);
+    const key = v * 1000 + f * 2 + (reverse ? 1 : 0);
+    if (key === this.lastKmh) return;
+    this.lastKmh = key;
     const g = this.sp; g.clearRect(0, 0, 250, 250);
     g.beginPath(); g.arc(125, 125, 118, 0, Math.PI * 2); g.fillStyle = 'rgba(18,20,26,.86)'; g.fill();
     const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
@@ -27,8 +28,14 @@ export class Hud {
     g.beginPath(); g.arc(125, 125, 92, a0, a1); g.strokeStyle = 'rgba(255,255,255,.12)'; g.stroke();
     g.beginPath(); g.arc(125, 125, 92, a0, a0 + (a1 - a0) * Math.min(1, v / 140)); g.strokeStyle = '#f7c600'; g.stroke();
     g.fillStyle = '#fff'; g.font = '800 72px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(String(v), 125, 118);
-    g.font = '700 22px system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,.6)'; g.fillText('km/sa', 125, 168);
+    g.fillText(String(v), 125, 112);
+    g.font = '700 22px system-ui, sans-serif'; g.fillStyle = reverse ? '#ff5a4f' : 'rgba(255,255,255,.6)';
+    g.fillText(reverse ? 'GERİ' : 'km/sa', 125, 154);
+    // yakıt çubuğu
+    const low = fuel < 0.15;
+    g.fillStyle = 'rgba(255,255,255,.14)'; g.beginPath(); g.roundRect(70, 186, 110, 14, 7); g.fill();
+    g.fillStyle = low ? '#ff5a4f' : '#3ccf7a'; g.beginPath(); g.roundRect(70, 186, Math.max(8, 110 * fuel), 14, 7); g.fill();
+    g.font = '20px system-ui, "Apple Color Emoji", sans-serif'; g.fillText('⛽', 52, 194);
   }
 
   /** Araç yönü yukarı bakan mini harita. x,y paket koordinatı; heading radyan (doğudan CCW). */

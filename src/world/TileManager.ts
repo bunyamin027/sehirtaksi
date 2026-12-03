@@ -49,8 +49,8 @@ export class TileManager {
     }
     const win = windowTexture();
     this.mats = {
-      roads: new THREE.MeshStandardMaterial({ color: '#56595e', roughness: 0.92 }),
-      dashes: new THREE.MeshStandardMaterial({ color: '#f1f1ea', roughness: 0.8 }),
+      roads: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }),
+      dashes: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 }),
       areas: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
       walls: new THREE.MeshStandardMaterial({ vertexColors: true, map: win, roughness: 0.85,
         emissiveMap: litWindowTexture(), emissive: new THREE.Color('#ffd28a'), emissiveIntensity: 0 }),

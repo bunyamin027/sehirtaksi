@@ -23,6 +23,10 @@ const WALL_COLORS = ['#eadfca', '#e2d2b4', '#f1ebe0', '#d8c6a6', '#e9e4da', '#d6
 const ROOF_COLORS = ['#d9d4cc', '#cfc8bb', '#d4cbbb', '#c9c2b6'];
 const AREA_COLORS = ['#93b060', '#6f9148', '#5d93c2', '#86b066', '#a9a68c', '#a3a3a3'];
 const hex = (h: string) => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255].map(c => Math.pow(c, 2.2));
+// Yol sınıfına göre asfalt tonu: otoyol koyu, ara sokak açık, servis yolu beton
+const ROAD_RGB = ['#3f4247', '#43464b', '#4a4d52', '#505357', '#56595d', '#5d6064', '#62656a', '#6d6f72', '#77786f', '#4a4d52'].map(hex);
+const WHITE = hex('#f1f1ea'), YELLOW = hex('#f2c230'), STEEL = hex('#b9bec4');
+const SIDEWALK = hex('#b8b2a6'), BALLAST = hex('#6e6458'), SLEEPER = hex('#4a3b2c');
 const WALL_RGB = WALL_COLORS.map(hex), ROOF_RGB = ROOF_COLORS.map(hex), AREA_RGB = AREA_COLORS.map(hex);
 
 // Yol yüksekliği: büyük yol üstte kalsın (z-çakışmasını önler)
@@ -57,7 +61,8 @@ function flatPoly(g: Geo, pts: Float32Array, h: number, rgb?: number[]) {
   }
 }
 
-function ribbon(g: Geo, p: Float32Array, hw: number, y: number) {
+/** Şerit: merkez çizgiden `off` kadar kaydırılmış, yarı genişliği hw. rgb verilirse köşe rengi yazar. */
+function ribbon(g: Geo, p: Float32Array, hw: number, y: number, rgb?: number[], off = 0) {
   const n = p.length / 2;
   const base = g.n;
   for (let i = 0; i < n; i++) {
@@ -70,8 +75,10 @@ function ribbon(g: Geo, p: Float32Array, hw: number, y: number) {
     let nx = -(dy0 + dy1), ny = dx0 + dx1;
     const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
     const miter = Math.min(3, 1 / Math.max(0.35, nx * -dy1 + ny * dx1));
-    g.v(x + nx * hw * miter, y, -(z + ny * hw * miter));
-    g.v(x - nx * hw * miter, y, -(z - ny * hw * miter));
+    const a = (off + hw) * miter, b = (off - hw) * miter;
+    g.v(x + nx * a, y, -(z + ny * a));
+    g.v(x + nx * b, y, -(z + ny * b));
+    if (rgb) g.col.push(...rgb, ...rgb);
   }
   for (let i = 0; i < n - 1; i++) {
     const a = base + i * 2;
@@ -79,25 +86,27 @@ function ribbon(g: Geo, p: Float32Array, hw: number, y: number) {
   }
 }
 
-function disc(g: Geo, x: number, z: number, r: number, y: number) {
+function disc(g: Geo, x: number, z: number, r: number, y: number, rgb?: number[]) {
   const base = g.n, k = 10;
   g.v(x, y, -z);
   for (let i = 0; i < k; i++) { const a = (i / k) * Math.PI * 2; g.v(x + Math.cos(a) * r, y, -(z + Math.sin(a) * r)); }
+  if (rgb) for (let i = 0; i <= k; i++) g.col.push(...rgb);
   for (let i = 0; i < k; i++) g.idx.push(base, base + 1 + i, base + 1 + ((i + 1) % k));
 }
 
-function dashes(g: Geo, p: Float32Array, y: number) {
+function dashes(g: Geo, p: Float32Array, y: number, rgb = WHITE, off = 0) {
   let carry = 0;
   for (let i = 0; i < p.length / 2 - 1; i++) {
     const x0 = p[i * 2], z0 = p[i * 2 + 1], dx = p[i * 2 + 2] - x0, dz = p[i * 2 + 3] - z0;
     const L = Math.hypot(dx, dz); if (L < 0.01) continue;
     const ux = dx / L, uz = dz / L, w = 0.12;
     for (let s = carry; s < L - 3; s += 9) {
-      const ax = x0 + ux * s, az = z0 + uz * s, bx = ax + ux * 3, bz = az + uz * 3;
+      const ax = x0 + ux * s + uz * off, az = z0 + uz * s - ux * off, bx = ax + ux * 3, bz = az + uz * 3;
       const base = g.n;
       g.v(ax - uz * w, y, -(az + ux * w)); g.v(ax + uz * w, y, -(az - ux * w));
       g.v(bx - uz * w, y, -(bz + ux * w)); g.v(bx + uz * w, y, -(bz - ux * w));
       g.idx.push(base, base + 1, base + 3, base, base + 3, base + 2);
+      for (let k = 0; k < 4; k++) g.col.push(...rgb);
       carry = s + 9 - L;
     }
     carry = Math.max(0, carry);
@@ -121,13 +130,43 @@ function build(req: TileRequest, d: TileData): TileResult {
 
   // Yollar (büyük sınıf en son ki üstte görünsün)
   const sorted = d.roads.slice().sort((a, b) => b.cls - a.cls);
+  const trams = sorted.filter(r => r.cls === 10);
   for (const r of sorted) {
-    const hw = r.w / 2, y = roadY(r.cls), p = r.pts;
-    ribbon(roads, p, hw, y);
-    disc(roads, p[0], p[1], hw, y - 0.001);
-    disc(roads, p[p.length - 2], p[p.length - 1], hw, y - 0.001);
-    if (r.w >= 6 && !r.ow && r.cls <= 6) dashes(dash, p, y + 0.01);
+    if (r.cls === 10) continue;
+    const hw = r.w / 2, y = roadY(r.cls), p = r.pts, rgb = ROAD_RGB[r.cls] ?? ROAD_RGB[6];
+    // kaldırım: tüm yolların altında, ara sokaklar ve ana caddelerde
+    if (r.cls >= 2 && r.cls <= 7) ribbon(roads, p, hw + 1.7, 0.045, SIDEWALK);
+    ribbon(roads, p, hw, y, rgb);
+    disc(roads, p[0], p[1], hw, y - 0.001, rgb);
+    disc(roads, p[p.length - 2], p[p.length - 1], hw, y - 0.001, rgb);
+    const ly = y + 0.01;
+    if (r.cls <= 3 && r.w >= 9) {                       // ana yol: kenar çizgileri
+      ribbon(dash, p, 0.1, ly, WHITE, hw - 0.45); ribbon(dash, p, 0.1, ly, WHITE, -(hw - 0.45));
+    }
+    if (!r.ow && r.cls <= 2 && r.w >= 10) {             // bölünmemiş ana yol: çift sarı orta çizgi
+      ribbon(dash, p, 0.08, ly, YELLOW, 0.2); ribbon(dash, p, 0.08, ly, YELLOW, -0.2);
+    } else if (r.w >= 6 && !r.ow && r.cls <= 6) dashes(dash, p, ly);
+    else if (r.ow && r.w >= 9 && r.cls <= 4) { dashes(dash, p, ly, WHITE, r.w / 4); dashes(dash, p, ly, WHITE, -r.w / 4); }
     for (let i = 0; i < p.length / 2 - 1; i++) segs.push(p[i * 2], p[i * 2 + 1], p[i * 2 + 2], p[i * 2 + 3], hw, r.cls);
+  }
+
+  // Tramvay: balast + travers (yolun altında kalır, cadde içindeyse yalnız raylar görünür) + raylar en üstte
+  for (const r of trams) {
+    const p = r.pts;
+    ribbon(roads, p, 1.6, 0.05, BALLAST);
+    for (let i = 0; i < p.length / 2 - 1; i++) {
+      const x0 = p[i * 2], z0 = p[i * 2 + 1], dx = p[i * 2 + 2] - x0, dz = p[i * 2 + 3] - z0, L = Math.hypot(dx, dz);
+      if (L < 0.01) continue;
+      const ux = dx / L, uz = dz / L;
+      for (let s2 = 0.4; s2 < L; s2 += 1.4) {
+        const cx = x0 + ux * s2, cz = z0 + uz * s2, base = roads.n;
+        for (const [a, b] of [[-0.12, -1.15], [-0.12, 1.15], [0.12, 1.15], [0.12, -1.15]])
+          roads.v(cx + ux * a - uz * b, 0.052, -(cz + uz * a + ux * b));
+        roads.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        for (let k = 0; k < 4; k++) roads.col.push(...SLEEPER);
+      }
+    }
+    for (const o of [-0.72, 0.72]) ribbon(dash, p, 0.07, 0.205, STEEL, o);
   }
 
   // Binalar
@@ -237,7 +276,7 @@ function build(req: TileRequest, d: TileData): TileResult {
 
   return {
     id: req.id, tx: req.tx, ty: req.ty,
-    roads: roads.out(), dashes: dash.out(), areas: areas.out(false, true),
+    roads: roads.out(false, true), dashes: dash.out(false, true), areas: areas.out(false, true),
     walls: walls.out(true, true), roofs: roofs.out(false, true),
     trees: new Float32Array(trees), tanks: new Float32Array(tanks), lamps: new Float32Array(lamps),
     col: { bPts: bPtsF, bOff: bOffU, bBox: bBoxF, segs: new Float32Array(segs) },

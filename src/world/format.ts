@@ -11,6 +11,9 @@ export interface Graph { nodes: Float32Array; edges: GraphEdge[] }
 export interface Poi { name: string; type: string; x: number; y: number; node: number; nodeDist: number; osm: string }
 export interface Manifest {
   city: string; name: string; version: number; attribution: string; tileSize: number;
+  center: [number, number];                                   // boylam, enlem
+  places?: { name: string; x: number; y: number; k: string }[]; // mahalle/semt noktaları
+  districts?: { name: string; pts: number[] }[];              // mahalle + ilçe sınırları (x,y düz dizi)
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
   tiles: [number, number, number, number, number][];
   pois: Poi[];

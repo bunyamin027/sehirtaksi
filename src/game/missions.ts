@@ -31,7 +31,7 @@ export interface MissionView {
   wallet(d: SaveData): void;
 }
 
-type Phase = 'idle' | 'offer' | 'pickup' | 'dropoff' | 'done' | 'failed';
+type Phase = 'idle' | 'offer' | 'pickup' | 'boarding' | 'dropoff' | 'done' | 'failed';
 
 export class Missions {
   phase: Phase = 'idle';
@@ -54,6 +54,8 @@ export class Missions {
   /** Yolculuk bitince (günlük görev takibi): tamamlanan görev adlarını döndürür. */
   onTrip?: (info: { type: JobType; stars: number; km: number; earned: number; late: boolean }) => string[];
   paused = false;
+  /** Petrole giderken yeni iş teklifi gelmesin. */
+  noOffers = false;
   private lastJob: Job | null = null;
 
   constructor(
@@ -79,7 +81,7 @@ export class Missions {
 
   /** Aktif işi bırak (ceza yok, seri sıfırlanır). */
   abandon() {
-    if (this.phase !== 'pickup' && this.phase !== 'dropoff') return;
+    if (this.phase !== 'pickup' && this.phase !== 'dropoff' && this.phase !== 'boarding') return;
     this.streak = 0; this.clearTarget(); this.view.hideActive(); this.view.toast('Görev iptal edildi');
     this.job = null; this.phase = 'idle'; this.timer = 3;
   }
@@ -129,8 +131,14 @@ export class Missions {
 
   private clearTarget() { this.beacon.hide(); this.gps.set(null); this.route = null; }
 
-  private target() { return this.phase === 'pickup' ? this.job!.fromPt : this.job!.toPt; }
-  private targetNode() { return this.phase === 'pickup' ? this.job!.from.node : this.job!.to.node; }
+  private target() { return this.phase === 'dropoff' ? this.job!.toPt : this.job!.fromPt; }
+  private targetNode() { return this.phase === 'dropoff' ? this.job!.to.node : this.job!.from.node; }
+  /** Yolcu kapısı (sağ arka), paket koordinatında. */
+  private door() {
+    const c = this.car, fx = Math.cos(c.heading), fy = Math.sin(c.heading);
+    return { x: c.x + fy * (c.wid / 2 + 0.45) - fx * 0.5, y: c.y - fx * (c.wid / 2 + 0.45) - fy * 0.5 };
+  }
+  private boardFrom = { x: 0, y: 0 };
 
   private reroute() {
     this.route = this.router.route(this.car.x, this.car.y, this.targetNode(), this.car.heading);
@@ -164,6 +172,7 @@ export class Missions {
     const c = this.car;
     switch (this.phase) {
       case 'idle':
+        if (this.noOffers) return;
         this.timer -= dt;
         if (this.timer <= 0) {
           this.job = this.makeJob();
@@ -216,20 +225,42 @@ export class Missions {
       return;
     }
     const warn = this.inWrongWay ? 'TERS YÖN!' : c.offRoad ? 'Yol dışı' : '';
-    this.view.active(j, this.phase, remaining, this.timeLeft, warn);
+    this.view.active(j, this.phase === 'dropoff' ? 'dropoff' : 'pickup', remaining, this.timeLeft, warn);
+
+    // yolcu araca yürüyor: araç kıpırdarsa beklemeye döner
+    if (this.phase === 'boarding') {
+      if (c.kmh > 3 || Math.hypot(c.x - this.boardFrom.x, c.y - this.boardFrom.y) > 2) {
+        this.beacon.stopWalk(); this.phase = 'pickup'; this.view.toast('Yolcu binmeden hareket ettin, dur');
+      }
+      return;
+    }
 
     // varış: yakın + dur
     const t = this.target();
-    const close = Math.hypot(t.x - c.x, t.y - c.y) < 14;
+    const close = Math.hypot(t.x - c.x, t.y - c.y) < 16;
     if (close && c.kmh < 4) this.stopT += dt; else this.stopT = 0;
-    if (close && this.stopT === 0 && c.kmh >= 4) this.view.toast('Dur ve yolcuyu bekle');
-    if (this.stopT > 0.7) {
+    if (close && this.stopT === 0 && c.kmh >= 4) this.view.toast(this.phase === 'pickup' ? 'Dur, yolcu gelsin' : 'Dur, yolcu insin');
+    if (this.stopT > 0.5) {
       this.stopT = 0;
       if (this.phase === 'pickup') {
-        this.phase = 'dropoff';
-        this.view.toast(`Yolcu bindi → ${j.to.name}`); this.onEvent?.('pickup');
-        this.setTarget();
-      } else this.finish();
+        // yolcu kaldırımdan kapıya yürür, sonra biner
+        this.phase = 'boarding'; this.boardFrom = { x: c.x, y: c.y };
+        const d = this.door();
+        this.view.toast('Yolcu geliyor…');
+        this.beacon.walkTo(d.x, d.y, 2.2, true, () => {
+          if (this.phase !== 'boarding' || this.job !== j) return;
+          this.phase = 'dropoff';
+          this.view.toast(`Yolcu bindi → ${j.to.name}`); this.onEvent?.('pickup');
+          this.setTarget();
+        });
+      } else {
+        // iniş: kapıdan çıkıp hedefe doğru yürür
+        const d = this.door();
+        const dx = j.to.x - d.x, dy = j.to.y - d.y, L = Math.hypot(dx, dy) || 1, go = Math.min(10, Math.max(5, L));
+        this.beacon.placePerson(d.x, d.y);
+        this.beacon.walkTo(d.x + dx / L * go, d.y + dy / L * go, 1.6, true);
+        this.finish();
+      }
     }
   }
 
