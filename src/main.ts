@@ -153,7 +153,27 @@ function placeOnRoad(x: number, y: number, maxCls = 9, avoid?: { x: number; y: n
 // başlangıç: merkeze yakın kale varsa önü (Gaziantep, Ankara), yoksa şehir merkezi
 const castle = manifest.pois.find(p => p.type === 'kale' && Math.hypot(p.x, p.y) < 1500);
 const start = castle ?? { x: 0, y: 0 };
-placeOnRoad(start.x, start.y, 3, castle ? { x: castle.x, y: castle.y, r: CASTLE_R + 40 } : undefined);
+// kaldığın yerden devam: konum her şehir için ayrı saklanır
+const POS_KEY = `pos_${manifest.city}`;
+let saved: { x: number; y: number; h: number } | null = null;
+try { saved = JSON.parse(localStorage.getItem(POS_KEY) ?? 'null'); } catch { /* */ }
+if (saved && Number.isFinite(saved.x) && Math.abs(saved.x) < 1e6) {
+  placeOnRoad(saved.x, saved.y);
+  const d = Math.atan2(Math.sin(saved.h - car.heading), Math.cos(saved.h - car.heading));
+  if (Math.abs(d) > Math.PI / 2) car.place(car.x, car.y, car.heading + Math.PI); // eski yönüne bak
+} else placeOnRoad(start.x, start.y, 3, castle ? { x: castle.x, y: castle.y, r: CASTLE_R + 40 } : undefined);
+const savePos = () => { try { localStorage.setItem(POS_KEY, JSON.stringify({ x: Math.round(car.x * 10) / 10, y: Math.round(car.y * 10) / 10, h: car.heading })); } catch { /* */ } };
+setInterval(savePos, 3000);
+addEventListener('pagehide', savePos);
+document.addEventListener('visibilitychange', () => { if (document.hidden) savePos(); });
+/** Rastgele bir mahallede, ara yol/cadde üstünde başla. */
+function randomStart() {
+  const pl = manifest.places?.length ? manifest.places : manifest.pois;
+  const p = pl[Math.floor(Math.random() * pl.length)];
+  placeOnRoad(p.x, p.y, 6);
+  prevX = car.x; prevY = car.y; prevH = rH = camH = car.heading; snapCam = true;
+  tiles.update(car.x, car.y); savePos();
+}
 input.onReset = () => placeOnRoad(car.x, car.y);
 
 // ---------------------------------------------------------------- görevler
@@ -240,6 +260,11 @@ const sBtn = document.getElementById('aSound')!;
 const sLabel = () => { sBtn.textContent = `Ses: ${sound.muted ? 'Kapalı' : 'Açık'}`; };
 sLabel(); sBtn.onclick = () => { sound.setMuted(!sound.muted); sLabel(); };
 document.getElementById('aClose')!.onclick = () => about.classList.remove('show');
+document.getElementById('aRandom')!.onclick = () => {
+  about.classList.remove('show');
+  if (missions.job) { ui.toast('Önce yolculuğu bitir'); return; }
+  stopFuelNav(); randomStart();
+};
 document.getElementById('aCity')!.onclick = () => { try { sessionStorage.setItem('pickCity', '1'); } catch { /* */ } location.reload(); };
 document.getElementById('aBtn')!.onclick = () => about.classList.add('show');
 initNative({ back: () => { if (about.classList.contains('show')) { about.classList.remove('show'); return true; } if (garage.isOpen) { garage.close(); return true; } return false; } });
