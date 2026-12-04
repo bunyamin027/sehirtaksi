@@ -11,7 +11,7 @@ const COLORS = ['#e9e9e9', '#2b2f36', '#8b939b', '#b8231f', '#1f3f73', '#f2f2f2'
 interface Path { pts: Float32Array; cum: Float32Array; len: number }
 interface TCar {
   edge: number; fwd: boolean; s: number; speed: number;
-  x: number; y: number; h: number; color: number; blocked: number; overlap?: number; stuckT?: number;
+  x: number; y: number; h: number; z?: number; color: number; blocked: number; overlap?: number; stuckT?: number;
 }
 interface Ped { x0: number; y0: number; dx: number; dy: number; len: number; s: number; dir: number; speed: number; side: number; nx: number; ny: number; push: number; color: number; x: number; y: number; h: number }
 
@@ -68,7 +68,7 @@ export class Traffic {
   }
 
   /** Kenar üzerinde yol yönünde s mesafesindeki konum ve yön (sağ şeride kaydırılmış). */
-  private pose(edge: number, fwd: boolean, s: number, out: { x: number; y: number; h: number }) {
+  private pose(edge: number, fwd: boolean, s: number, out: { x: number; y: number; h: number; z?: number }) {
     const p = this.path(edge), e = this.router.g.edges[edge];
     const d = Math.max(0, Math.min(p.len, fwd ? s : p.len - s));
     let i = 1; while (i < p.cum.length - 1 && p.cum[i] < d) i++;
@@ -78,6 +78,7 @@ export class Traffic {
     if (!fwd) { dx = -dx; dy = -dy; }
     const lane = e.ow ? 0 : Math.min(HALF_W[e.cls] * 0.5, 2.2);
     out.x = ax + (bx - ax) * t + dy * lane; out.y = ay + (by - ay) * t - dx * lane; out.h = Math.atan2(dy, dx);
+    out.z = e.z ? e.z[i - 1] + (e.z[i] - e.z[i - 1]) * t : 0;
   }
 
   private refreshCandidates() {
@@ -124,8 +125,9 @@ export class Traffic {
     for (let i = this.cars.length - 1; i >= 0; i--) if (Math.hypot(this.cars[i].x - x, this.cars[i].y - y) < r) this.cars.splice(i, 1);
   }
 
-  solidAt(x: number, y: number) {
+  solidAt(x: number, y: number, z = 0) {
     for (const c of this.cars) {
+      if (Math.abs((c.z ?? 0) - z) > 2) continue; // köprü altı/üstü
       const dx = x - c.x, dy = y - c.y;
       if (dx * dx + dy * dy > 9) continue;
       const along = dx * Math.cos(c.h) + dy * Math.sin(c.h), lat = -dx * Math.sin(c.h) + dy * Math.cos(c.h);
@@ -159,8 +161,8 @@ export class Traffic {
         const along = dx * fx + dy * fy, lat = Math.abs(-dx * fy + dy * fx);
         if (along > 0.5 && along < 30 && lat < 2.4 && along < gap) { gap = along; playerAhead = isPlayer; }
       };
-      for (const o of this.cars) if (o !== c) check(o.x, o.y, false);
-      check(P.x, P.y, true);
+      for (const o of this.cars) if (o !== c && Math.abs((o.z ?? 0) - (c.z ?? 0)) < 2) check(o.x, o.y, false);
+      if (Math.abs(P.z - (c.z ?? 0)) < 2) check(P.x, P.y, true);
       if (gap < 30) target = Math.min(target, Math.max(0, (gap - 7) * 1.1));
       const acc = target > c.speed ? 3 : 7;
       c.speed += Math.sign(target - c.speed) * Math.min(Math.abs(target - c.speed), acc * dt);
@@ -210,7 +212,7 @@ export class Traffic {
     this.body.count = this.dark.count = this.lights.count = this.cars.length;
     this.cars.forEach((c, i) => {
       this.q.setFromAxisAngle(this.up, c.h + Math.PI / 2);
-      this.m4.compose(this.v.set(c.x, 0.18, -c.y), this.q, this.one);
+      this.m4.compose(this.v.set(c.x, 0.18 + (c.z ?? 0), -c.y), this.q, this.one);
       this.body.setMatrixAt(i, this.m4); this.dark.setMatrixAt(i, this.m4); this.lights.setMatrixAt(i, this.m4);
       this.body.setColorAt(i, col.set(COLORS[c.color]));
     });

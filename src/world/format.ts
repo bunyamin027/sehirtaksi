@@ -1,11 +1,15 @@
 // Şehir paketi okuyucu. Biçim: pipeline/FORMAT.md
 // Paket koordinatı (x doğu, y kuzey) → Three.js: (x, yükseklik, -y)
 
-export interface RoadRec { cls: number; ow: boolean; w: number; pts: Float32Array }
-export interface BuildingRec { h: number; pts: Float32Array }
+/** z: nokta başına yükseklik (köprü/rampa), yoksa düz zemin. bridge: köprü tablası (korkuluk, ayak). */
+export interface RoadRec { cls: number; ow: boolean; w: number; pts: Float32Array; z?: Float32Array; bridge?: boolean }
+/** kind: 0 apartman, 1 ev, 2 ticari, 3 sanayi, 4 eski taş, 5 ibadet, 6 kamu */
+export interface BuildingRec { h: number; pts: Float32Array; kind: number }
+/** Karo çarpışma verisindeki yol parçası kaydı: x0 y0 x1 y1 yarıGenişlik sınıf z0 z1 */
+export const SEG = 8;
 export interface AreaRec { k: number; pts: Float32Array }
 export interface TileData { roads: RoadRec[]; buildings: BuildingRec[]; areas: AreaRec[] }
-export interface GraphEdge { a: number; b: number; cls: number; ow: boolean; len: number; pts: Float32Array }
+export interface GraphEdge { a: number; b: number; cls: number; ow: boolean; len: number; pts: Float32Array; z?: Float32Array }
 export interface Graph { nodes: Float32Array; edges: GraphEdge[] }
 
 export interface Poi { name: string; type: string; x: number; y: number; node: number; nodeDist: number; osm: string }
@@ -58,31 +62,36 @@ class Reader {
   }
 }
 
-function magic(dv: DataView, want: string) {
+function magic(dv: DataView, ...want: string[]) {
   const got = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
-  if (got !== want) throw new Error(`Beklenen ${want}, gelen ${got}`);
+  if (!want.includes(got)) throw new Error(`Beklenen ${want.join('/')}, gelen ${got}`);
+  return got;
 }
+function floats(r: Reader, n: number) { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = r.f32(); return a; }
 
 export function parseTile(buf: ArrayBuffer): TileData {
-  const dv = new DataView(buf); magic(dv, 'CTT1');
+  const dv = new DataView(buf); const v2 = magic(dv, 'CTT1', 'CTT2') === 'CTT2';
   const r = new Reader(dv);
   const roads: RoadRec[] = [], buildings: BuildingRec[] = [], areas: AreaRec[] = [];
-  for (let n = r.u32(); n--;) { const cls = r.u8(), ow = r.u8() === 1, w = r.f32(); roads.push({ cls, ow, w, pts: r.pts() }); }
-  for (let n = r.u32(); n--;) { const h = r.f32(); buildings.push({ h, pts: r.pts() }); }
+  for (let n = r.u32(); n--;) {
+    const cls = r.u8(), ow = r.u8() === 1, w = r.f32(), fl = v2 ? r.u8() : 0, pts = r.pts();
+    roads.push({ cls, ow, w, pts, bridge: (fl & 1) === 1, z: fl & 2 ? floats(r, pts.length / 2) : undefined });
+  }
+  for (let n = r.u32(); n--;) { const h = r.f32(), kind = v2 ? r.u8() : 0; buildings.push({ h, kind, pts: r.pts() }); }
   for (let n = r.u32(); n--;) { const k = r.u8(); areas.push({ k, pts: r.pts() }); }
   return { roads, buildings, areas };
 }
 
 export function parseGraph(buf: ArrayBuffer): Graph {
-  const dv = new DataView(buf); magic(dv, 'CTG1');
+  const dv = new DataView(buf); const v2 = magic(dv, 'CTG1', 'CTG2') === 'CTG2';
   const r = new Reader(dv);
   const n = r.u32();
   const nodes = new Float32Array(n * 2);
   for (let i = 0; i < n * 2; i++) nodes[i] = r.f32();
   const edges: GraphEdge[] = [];
   for (let m = r.u32(); m--;) {
-    const a = r.u32(), b = r.u32(), cls = r.u8(), ow = r.u8() === 1, len = r.f32();
-    edges.push({ a, b, cls, ow, len, pts: r.pts() });
+    const a = r.u32(), b = r.u32(), cls = r.u8(), ow = r.u8() === 1, len = r.f32(), hz = v2 ? r.u8() : 0, pts = r.pts();
+    edges.push({ a, b, cls, ow, len, pts, z: hz ? floats(r, pts.length / 2) : undefined });
   }
   return { nodes, edges };
 }

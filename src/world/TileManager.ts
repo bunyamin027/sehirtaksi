@@ -2,9 +2,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Manifest } from './format';
-import { pointInPoly } from './format';
+import { SEG, pointInPoly } from './format';
 import { landmarksFor } from './landmarks';
-import { litWindowTexture, windowTexture } from './textures';
+import { facadeAtlas } from './textures';
 import type { MeshArrays, TileRequest, TileResult } from './tileWorker';
 
 export interface TileCollision { bPts: Float32Array; bOff: Uint32Array; bBox: Float32Array; segs: Float32Array; circles: { x: number; y: number; r: number }[] }
@@ -47,13 +47,12 @@ export class TileManager {
       if (!this.poisByTile.has(k)) this.poisByTile.set(k, []);
       this.poisByTile.get(k)!.push(p);
     }
-    const win = windowTexture();
+    const atlas = facadeAtlas();
     this.mats = {
       roads: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }),
       dashes: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 }),
       areas: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
-      walls: new THREE.MeshStandardMaterial({ vertexColors: true, map: win, roughness: 0.85,
-        emissiveMap: litWindowTexture(), emissive: new THREE.Color('#ffd28a'), emissiveIntensity: 0 }),
+      walls: facadeMaterial(atlas.map, atlas.lit),
       pole: new THREE.MeshStandardMaterial({ color: '#4a4d52', roughness: 0.6, metalness: 0.4 }),
       roofs: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }),
       trunk: new THREE.MeshStandardMaterial({ color: '#6b5235' }),
@@ -133,6 +132,7 @@ export class TileManager {
     if (m.nor) g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 3));
     if (m.uv) g.setAttribute('uv', new THREE.BufferAttribute(m.uv, 2));
     if (m.col) g.setAttribute('color', new THREE.BufferAttribute(m.col, 3));
+    if (m.sty) g.setAttribute('sty', new THREE.BufferAttribute(m.sty, 1));
     g.setIndex(new THREE.BufferAttribute(m.idx, 1));
     g.computeBoundingSphere();
     return g;
@@ -242,21 +242,30 @@ export class TileManager {
     return hit;
   }
 
-  /** Yol kenarına uzaklık (yol içindeyse ≤ 0). Yakında yol yoksa Infinity. */
-  roadDistance(x: number, y: number): number {
-    let best = Infinity;
+  /** Yol kenarına uzaklık (yol içindeyse ≤ 0). Yakında yol yoksa Infinity. z: aracın yüksekliği (köprü katmanı). */
+  roadDistance(x: number, y: number, z = 0): number {
+    return this.surface(x, y, z).d;
+  }
+
+  /** En yakın yol yüzeyi: kenara uzaklık ve o noktadaki yol yüksekliği. Yalnız aracın katmanına (±2,5 m) bakar. */
+  surface(x: number, y: number, z = 0): { d: number; z: number } {
+    let best = Infinity, bz = 0;
     this.near(x, y, c => {
       const s = c.segs;
-      for (let i = 0; i < s.length; i += 6) {
+      for (let i = 0; i < s.length; i += SEG) {
         const ax = s[i], ay = s[i + 1], bx = s[i + 2], by = s[i + 3];
         if (Math.min(ax, bx) - 30 > x || Math.max(ax, bx) + 30 < x || Math.min(ay, by) - 30 > y || Math.max(ay, by) + 30 < y) continue;
         const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
         const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
+        const sz = s[i + 6] + (s[i + 7] - s[i + 6]) * t;
+        if (Math.abs(sz - z) > 2.5) continue;
         const d = Math.hypot(x - ax - dx * t, y - ay - dy * t) - s[i + 4];
-        if (d < best) best = d;
+        // içindeyken birden çok yol örtüşür: yüksekliği araca en yakın olanı seç (rampada süreklilik)
+        if (d <= 0 && best <= 0) { if (Math.abs(sz - z) < Math.abs(bz - z)) bz = sz; best = Math.min(d, best); }
+        else if (d < best) { best = d; bz = sz; }
       }
     });
-    return best;
+    return { d: best, z: bz };
   }
 
   /** Mini harita için çevredeki yol parçalarını gez. */
@@ -266,11 +275,33 @@ export class TileManager {
     for (let dx = -n; dx <= n; dx++) for (let dy = -n; dy <= n; dy++) {
       const t = this.tiles.get(`${cx + dx}_${cy + dy}`); if (!t) continue;
       const s = t.col.segs;
-      for (let i = 0; i < s.length; i += 6) {
+      for (let i = 0; i < s.length; i += SEG) {
         if (Math.abs(s[i] - x) > r && Math.abs(s[i + 2] - x) > r) continue;
         if (Math.abs(s[i + 1] - y) > r && Math.abs(s[i + 3] - y) > r) continue;
         fn(s[i], s[i + 1], s[i + 2], s[i + 3], s[i + 4], s[i + 5]);
       }
     }
   }
+}
+
+/** Cephe malzemesi: köşe başına `sty` (tam kısım atlas hücresi, kesir bina tohumu).
+ *  uv metre/hücre; fract ile hücre içinde tekrarlanır. Gece pencereleri tohuma göre rastgele yanar. */
+function facadeMaterial(map: THREE.Texture, lit: THREE.Texture) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, map, roughness: 0.85,
+    emissiveMap: lit, emissive: new THREE.Color('#ffd28a'), emissiveIntensity: 0 });
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = 'attribute float sty;\nvarying float vSty;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvSty = sty;');
+    sh.fragmentShader = 'varying float vSty;\nfloat fHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n' + sh.fragmentShader
+      .replace('#include <map_fragment>', `
+        float st = floor(vSty + 0.001);
+        vec2 cellO = vec2(mod(st, 4.0), floor(st / 4.0));
+        const vec2 CS = vec2(0.97 / 4.0, 0.97 / 2.0);
+        vec2 auv = (cellO + 0.015) / vec2(4.0, 2.0) + fract(vMapUv) * CS;
+        vec2 gdx = dFdx(vMapUv) * CS, gdy = dFdy(vMapUv) * CS;
+        diffuseColor *= textureGrad(map, auv, gdx, gdy);`)
+      .replace('#include <emissivemap_fragment>', `
+        float litOn = st > 3.5 && st < 4.5 ? 1.0 : step(0.55, fHash(floor(vMapUv) + fract(vSty) * 97.0));
+        totalEmissiveRadiance *= textureGrad(emissiveMap, auv, gdx, gdy).rgb * litOn;`);
+  };
+  return m;
 }

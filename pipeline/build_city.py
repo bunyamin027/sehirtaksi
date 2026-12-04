@@ -128,6 +128,36 @@ def underground(tags: dict) -> bool:
     return layer < 0 or tags.get("location") in ("underground", "underwater") or tags.get("building:levels") == "0" and "building:levels:underground" in tags
 
 
+# Bina türü (oyunda cephe/çatı/renk seçimi): 0 apartman, 1 müstakil ev, 2 ticari/ofis, 3 sanayi,
+# 4 eski taş yapı (tarihi çarşı/eski şehir), 5 ibadet, 6 kamu (okul/hastane/üniversite)
+HOUSE = {"house", "detached", "bungalow", "semidetached_house", "terrace", "farm", "cabin", "hut", "villa", "static_caravan"}
+COMMERCIAL = {"commercial", "retail", "office", "supermarket", "hotel", "kiosk", "shop", "mall"}
+INDUSTRIAL = {"industrial", "warehouse", "factory", "manufacture", "hangar", "storage_tank", "shed", "garage", "garages", "service", "barn"}
+RELIGIOUS = {"mosque", "church", "chapel", "synagogue", "temple", "religious", "cathedral", "shrine"}
+PUBLIC = {"school", "university", "college", "hospital", "kindergarten", "public", "civic", "government", "train_station",
+          "transportation", "stadium", "sports_hall", "fire_station", "museum", "library", "dormitory"}
+
+
+def building_kind(tags: dict, h: float, x: float, y: float) -> int:
+    b = tags.get("building", "yes")
+    if b in RELIGIOUS or tags.get("amenity") == "place_of_worship":
+        return 5
+    if "historic" in tags or tags.get("building:material") == "stone" or b in ("castle", "ruins"):
+        return 4
+    if b in PUBLIC or tags.get("amenity") in ("school", "hospital", "university", "college", "townhall", "courthouse"):
+        return 6
+    if b in INDUSTRIAL or tags.get("landuse") == "industrial":
+        return 3
+    if b in COMMERCIAL or "shop" in tags or tags.get("office"):
+        return 2
+    if b in HOUSE:
+        return 1
+    # eski şehir: merkezin 900 m çevresindeki alçak yapılar taş ev (Antep evleri, çarşı dokusu)
+    if h <= 7 and math.hypot(x, y) < 900:
+        return 4
+    return 0
+
+
 def estimate_height(osm_id: int, tags: dict, area: float) -> float:
     h = tags.get("height", "").replace("m", "").replace(",", ".").strip()
     try:
@@ -175,6 +205,7 @@ def collect(pbf: Path, proj: Proj):
     fuel = []       # akaryakıt istasyonları
     trams = []      # tramvay hatları [(x,y)]
     way_names = {}  # yol id → sokak adı
+    bridges = {}    # yol id → köprü katmanı (1..3)
     fp = osmium.FileProcessor(str(pbf)).with_areas()
 
     def add_poi(name, typ, x, y, osm):
@@ -245,6 +276,12 @@ def collect(pbf: Path, proj: Proj):
             if ow == "-1":
                 ids.reverse(); pts.reverse(); oneway = True
             roads.append((o.id, cls, width, oneway, ids, pts))
+            if o.tags.get("bridge") not in (None, "no"):
+                try:
+                    lay = int(float(o.tags.get("layer", "1").split(";")[0]))
+                except ValueError:
+                    lay = 1
+                bridges[o.id] = max(1, min(3, lay))
             nm = o.tags.get("name")
             if nm:
                 way_names[o.id] = nm
@@ -262,7 +299,9 @@ def collect(pbf: Path, proj: Proj):
                     if underground(tags):  # metro istasyonu vb. yolun üstünde kutu olarak çıkmasın
                         continue
                     if a >= 8:
-                        buildings.append((o.orig_id(), estimate_height(o.orig_id(), tags, a), pts))
+                        h = estimate_height(o.orig_id(), tags, a)
+                        cx, cy = centroid(pts)
+                        buildings.append((o.orig_id(), h, pts, building_kind(tags, h, cx, cy)))
                 else:
                     for (k, v), kind in AREA_KINDS.items():
                         if tags.get(k) == v:
@@ -273,11 +312,81 @@ def collect(pbf: Path, proj: Proj):
                         cx, cy = centroid(pts)
                         add_poi(tags["name"], t, cx, cy, osm)
                 break  # POI için ilk dış halka yeter; çoklu halkalı alan nadir
-    return roads, buildings, areas, list(pois.values()), places, trams, fuel, way_names
+    return roads, buildings, areas, list(pois.values()), places, trams, fuel, way_names, bridges
+
+
+# ---------------------------------------------------------------- köprüler / yükseklik
+DECK = 6.5     # katman başına köprü yüksekliği (m)
+RAMP = 0.065   # rampa eğimi (%6,5)
+
+
+def _cross(a, b, c, d) -> bool:
+    def o(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    return (o(a, b, c) > 0) != (o(a, b, d) > 0) and (o(c, d, a) > 0) != (o(c, d, b) > 0)
+
+
+def road_heights(roads, bridges):
+    """Üst geçit köprülerini yükselt, bağlı yollarda rampa üret. Dönen: yol id → nokta başına z.
+    Yalnız başka bir yolun üstünden geçen köprüler yükselir (dere köprüleri düz kalır)."""
+    by_id = {r[0]: r for r in roads}
+    # alttaki yolların parçaları için ızgara
+    G = 40.0
+    grid = defaultdict(list)
+    for wid, _, _, _, _, pts in roads:
+        if wid in bridges:
+            continue
+        for k in range(len(pts) - 1):
+            a, b = pts[k], pts[k + 1]
+            for gx in range(int(min(a[0], b[0]) // G), int(max(a[0], b[0]) // G) + 1):
+                for gy in range(int(min(a[1], b[1]) // G), int(max(a[1], b[1]) // G) + 1):
+                    grid[(gx, gy)].append((a, b))
+    fixed = {}
+    for wid, lay in bridges.items():
+        r = by_id.get(wid)
+        if not r:
+            continue
+        pts, ids = r[5], r[4]
+        over = False
+        for k in range(len(pts) - 1):
+            a, b = pts[k], pts[k + 1]
+            cands = grid.get((int(((a[0] + b[0]) / 2) // G), int(((a[1] + b[1]) / 2) // G)), [])
+            if any(_cross(a, b, c, d) for c, d in cands):
+                over = True; break
+        if over:
+            for nid in ids:
+                fixed[nid] = max(fixed.get(nid, 0), lay * DECK)
+    if not fixed:
+        return {}
+    # komşuluk: ardışık düğümler (köprü olmayan yollar rampa olur)
+    adj = defaultdict(list)
+    for wid, _, _, _, ids, pts in roads:
+        for k in range(len(ids) - 1):
+            d = math.dist(pts[k], pts[k + 1])
+            adj[ids[k]].append((ids[k + 1], d)); adj[ids[k + 1]].append((ids[k], d))
+    import heapq
+    z = dict(fixed)
+    heap = [(-v, n) for n, v in fixed.items()]
+    heapq.heapify(heap)
+    while heap:
+        nz, n = heapq.heappop(heap); nz = -nz
+        if nz < z.get(n, 0) - 1e-6:
+            continue
+        for m, d in adj[n]:
+            v = nz - RAMP * d
+            if v > 0.05 and v > z.get(m, 0) + 1e-6 and m not in fixed:
+                z[m] = v; heapq.heappush(heap, (-v, m))
+    out = {}
+    for wid, _, _, _, ids, _ in roads:
+        zs = [round(z.get(n, 0.0), 2) for n in ids]
+        if any(v > 0 for v in zs):
+            out[wid] = zs
+    return out
 
 
 # ---------------------------------------------------------------- yol grafiği
-def build_graph(roads):
+def build_graph(roads, zmap=None):
+    zmap = zmap or {}
     use = defaultdict(int)
     for _, _, _, _, ids, _ in roads:
         for i, nid in enumerate(ids):
@@ -286,6 +395,7 @@ def build_graph(roads):
     nodes: list[tuple[float, float]] = []
     edges = []  # (a, b, cls, oneway, length, pts)
     edge_way = []
+    edge_z = []
 
     def nidx(osm_id, pt):
         if osm_id not in node_idx:
@@ -301,6 +411,8 @@ def build_graph(roads):
                 if length > 0.01:
                     edges.append((nidx(ids[start], pts[start]), nidx(ids[i], pts[i]), cls, oneway, length, seg))
                     edge_way.append(wid)
+                    zs = zmap.get(wid)
+                    edge_z.append(zs[start:i + 1] if zs else None)
                 start = i
 
     # en büyük bağlı bileşen (yönsüz)
@@ -323,7 +435,8 @@ def build_graph(roads):
     g_nodes = [nodes[i] for i in keep]
     g_edges = [(remap[a], remap[b], c, o, l, p) for a, b, c, o, l, p in edges if a in remap]
     g_ways = [w for (a, *_), w in zip(edges, edge_way) if a in remap]
-    return g_nodes, g_edges, len(nodes), len(edges), g_ways
+    g_z = [zz for (a, *_), zz in zip(edges, edge_z) if a in remap]
+    return g_nodes, g_edges, len(nodes), len(edges), g_ways, g_z
 
 
 # ---------------------------------------------------------------- yazma
@@ -456,12 +569,14 @@ def main(city: str, cfg: dict | None = None) -> None:
 
     proj = Proj(*cfg["center"])
     log("OSM okunuyor…")
-    roads, buildings, areas, pois, places, trams, fuel, way_names = collect(filt, proj)
+    roads, buildings, areas, pois, places, trams, fuel, way_names, bridges = collect(filt, proj)
+    zmap = road_heights(roads, bridges)
+    log(f"köprülü geçit: {sum(1 for w in bridges if w in zmap)} köprü yükseltildi")
     districts = load_districts(cfg, proj)
     log(f"benzinlik: {len(fuel)}  mahalle/semt: {len(places)}  ilçe: {len(districts)}  tramvay: {len(trams)} hat")
     log(f"yol: {len(roads)}  bina: {len(buildings)}  alan: {len(areas)}  POI: {len(pois)}")
 
-    g_nodes, g_edges, all_nodes, all_edges, g_ways = build_graph(roads)
+    g_nodes, g_edges, all_nodes, all_edges, g_ways, g_z = build_graph(roads, zmap)
     # sokak adları: ad tablosu + kenar başına ad indeksi (-1 = adsız)
     names, name_idx, edge_names = [], {}, []
     for w in g_ways:
@@ -512,16 +627,18 @@ def main(city: str, cfg: dict | None = None) -> None:
 
     # karolara dağıt
     tiles = defaultdict(lambda: {"roads": [], "buildings": [], "areas": []})
-    for _, cls, width, oneway, _, pts in roads:
-        for t, parts in tiles_of_polyline(pts).items():
+    for wid, cls, width, oneway, _, pts in roads:
+        zs = zmap.get(wid)
+        p3 = [(p[0], p[1], zs[k] if zs else 0.0) for k, p in enumerate(pts)]
+        for t, parts in tiles_of_polyline(p3).items():
             for part in parts:
-                tiles[t]["roads"].append((cls, width, oneway, part))
+                tiles[t]["roads"].append((cls, width, oneway, part, 1 if wid in bridges else 0))
     for pts in trams:
         for t, parts in tiles_of_polyline(pts).items():
             for part in parts:
-                tiles[t]["roads"].append((TRAM_CLASS, 3.0, False, part))
-    for _, h, pts in buildings:
-        tiles[tile_of(*centroid(pts))]["buildings"].append((h, pts))
+                tiles[t]["roads"].append((TRAM_CLASS, 3.0, False, [(q[0], q[1], 0.0) for q in part], 0))
+    for _, h, pts, kind in buildings:
+        tiles[tile_of(*centroid(pts))]["buildings"].append((h, pts, kind))
     for kind, pts in areas:
         tiles[tile_of(*centroid(pts))]["areas"].append((kind, pts))
 
@@ -533,26 +650,31 @@ def main(city: str, cfg: dict | None = None) -> None:
     total = 0
     tile_list = []
     for (tx, ty), d in sorted(tiles.items()):
-        buf = bytearray(b"CTT1")
+        buf = bytearray(b"CTT2")
         buf += struct.pack("<I", len(d["roads"]))
-        for cls, width, oneway, pts in d["roads"]:
-            buf += struct.pack("<BBf", cls, 1 if oneway else 0, width) + pts_bytes(pts)
+        for cls, width, oneway, pts, bridge in d["roads"]:
+            hasz = any(p[2] > 0 for p in pts)
+            buf += struct.pack("<BBfB", cls, 1 if oneway else 0, width, bridge | (2 if hasz else 0)) + pts_bytes([(p[0], p[1]) for p in pts])
+            if hasz:
+                buf += struct.pack(f"<{len(pts)}f", *[p[2] for p in pts])
         buf += struct.pack("<I", len(d["buildings"]))
-        for h, pts in d["buildings"]:
-            buf += struct.pack("<f", h) + pts_bytes(pts)
+        for h, pts, kind in d["buildings"]:
+            buf += struct.pack("<fB", h, kind) + pts_bytes(pts)
         buf += struct.pack("<I", len(d["areas"]))
         for kind, pts in d["areas"]:
             buf += struct.pack("<B", kind) + pts_bytes(pts)
         total += write_gz(out / "tiles" / f"{tx}_{ty}.bin", bytes(buf))
         tile_list.append([tx, ty, len(d["roads"]), len(d["buildings"]), len(d["areas"])])
 
-    gbuf = bytearray(b"CTG1")
+    gbuf = bytearray(b"CTG2")
     gbuf += struct.pack("<I", len(g_nodes))
     for x, y in g_nodes:
         gbuf += struct.pack("<ff", x, y)
     gbuf += struct.pack("<I", len(g_edges))
-    for a, b, cls, oneway, length, pts in g_edges:
-        gbuf += struct.pack("<IIBBf", a, b, cls, 1 if oneway else 0, length) + pts_bytes(pts)
+    for (a, b, cls, oneway, length, pts), zs in zip(g_edges, g_z):
+        gbuf += struct.pack("<IIBBfB", a, b, cls, 1 if oneway else 0, length, 1 if zs and any(v > 0 for v in zs) else 0) + pts_bytes(pts)
+        if zs and any(v > 0 for v in zs):
+            gbuf += struct.pack(f"<{len(zs)}f", *zs)
     total += write_gz(out / "graph.bin", bytes(gbuf))
 
     xs = [t[0] for t in tile_list]; ys = [t[1] for t in tile_list]

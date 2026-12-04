@@ -2,8 +2,10 @@
 // doğudan saat yönünün tersine radyan (yön vektörü = cos, sin).
 
 export interface World {
-  solidAt(x: number, y: number): boolean;
-  roadDistance(x: number, y: number): number;
+  /** z: aracın yüksekliği; köprü üstündeyken alttaki bina/araçlar engel değildir */
+  solidAt(x: number, y: number, z: number): boolean;
+  /** aracın katmanındaki en yakın yol: kenara uzaklık (içindeyse ≤ 0) ve yol yüksekliği */
+  surface(x: number, y: number, z: number): { d: number; z: number };
 }
 export interface Controls { throttle: number; brake: number; steer: number; handbrake: boolean }
 
@@ -17,7 +19,9 @@ export const CAR = {
 };
 
 export class Car {
-  x = 0; y = 0; heading = 0; speed = 0; steer = 0;
+  x = 0; y = 0; z = 0; heading = 0; speed = 0; steer = 0;
+  /** yokuş eğimi (radyan, burun yukarı +) */
+  pitch = 0;
   /** SUV: yol dışı (kaldırım, toprak) yavaşlatmaz */
   allTerrain = false;
   offRoad = false; bump = 0; // son çarpışmadan beri geçen süre için darbe gücü
@@ -27,9 +31,9 @@ export class Car {
   speedCap = Infinity;
   reversing = false;  // garaj: model + yükseltme çarpanları
   len = CAR.length; wid = CAR.width;
-  private prev = { x: 0, y: 0, h: 0 };
+  private prev = { x: 0, y: 0, h: 0, z: 0 };
 
-  place(x: number, y: number, heading: number) { this.x = x; this.y = y; this.heading = heading; this.speed = 0; this.steer = 0; }
+  place(x: number, y: number, heading: number, z = 0) { this.x = x; this.y = y; this.z = z; this.pitch = 0; this.heading = heading; this.speed = 0; this.steer = 0; }
 
   get kmh() { return Math.abs(this.speed) * 3.6; }
 
@@ -54,7 +58,7 @@ export class Car {
     this.reversing = this.speed < -0.2;
     if (c.handbrake) this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 12 * dt);
     // sürtünme
-    const roadD = world.roadDistance(this.x, this.y);
+    const roadD = world.surface(this.x, this.y, this.z).d;
     this.offRoad = roadD > 1.0;
     // gaz basılıyken hava direnci ivme eğrisinin içinde; bırakınca motor freni + yuvarlanma
     let drag = c.throttle > 0 ? 0 : CAR.drag * this.speed * Math.abs(this.speed) / maxSpeed + CAR.roll * Math.sign(this.speed);
@@ -68,7 +72,7 @@ export class Car {
     this.speed = Math.max(-CAR.maxReverse, Math.min(maxSpeed, this.speedCap, this.speed));
 
     // bisiklet modeli
-    this.prev = { x: this.x, y: this.y, h: this.heading };
+    this.prev = { x: this.x, y: this.y, h: this.heading, z: this.z };
     const stuck = this.hits(world); // zaten bir şeyin içindeysek (trafik aracı üstümüze geldi) kaçmaya izin ver
     const yawRate = (this.speed / CAR.wheelBase) * Math.tan(this.steer) * (c.handbrake ? 1.5 : 1);
     this.heading += yawRate * dt;
@@ -79,7 +83,7 @@ export class Car {
     if (!stuck && this.hits(world)) {
       const impact = Math.abs(this.speed);
       // önce yalnız konumu geri al, dönüşü koru (duvar boyunca kayma hissi)
-      this.x = this.prev.x; this.y = this.prev.y;
+      this.x = this.prev.x; this.y = this.prev.y; this.z = this.prev.z;
       if (this.hits(world)) this.heading = this.prev.h;
       this.speed *= -0.25;
       this.bump = Math.min(1, impact / 15);
@@ -88,14 +92,24 @@ export class Car {
       this.bump = Math.max(0, this.bump - dt * 2);
       if (stuck) this.speed = Math.max(-4, Math.min(4, this.speed)); // sıkışmışken yavaşça çık
     }
+    // yol yüksekliği (köprü, rampa): yumuşak takip; yol dışında zemine iner
+    const sf = world.surface(this.x, this.y, this.z), moved = Math.hypot(this.x - this.prev.x, this.y - this.prev.y);
+    const tz = sf.d < 1.5 ? sf.z : 0, nz = this.z + (tz - this.z) * Math.min(1, dt * 12);
+    const slope = moved > 0.01 ? Math.atan2(nz - this.z, moved) * Math.sign(this.speed) : this.pitch;
+    this.pitch += (slope - this.pitch) * Math.min(1, dt * 6);
+    this.z = nz;
   }
 
   private hits(world: World) {
     const c = Math.cos(this.heading), s = Math.sin(this.heading);
     const hl = this.len / 2 - 0.1, hw = this.wid / 2 - 0.05;
     const pts = [[hl, hw], [hl, -hw], [-hl, hw], [-hl, -hw], [hl, 0], [0, hw], [0, -hw], [-hl, 0]];
+    const high = this.z > 1.2;
     for (const [f, l] of pts) {
-      if (world.solidAt(this.x + c * f - s * l, this.y + s * f + c * l)) return true;
+      const px = this.x + c * f - s * l, py = this.y + s * f + c * l;
+      if (world.solidAt(px, py, this.z)) return true;
+      // köprü üstünde korkuluk: tabladan çıkılamaz
+      if (high && world.surface(px, py, this.z).d > 0.9) return true;
     }
     return false;
   }

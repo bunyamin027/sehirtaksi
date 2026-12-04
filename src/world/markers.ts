@@ -106,6 +106,8 @@ export class GpsLine {
   private P: number[] = [];
   /** GPS'siz sürüş: çizgi hiç gösterilmez */
   hidden = false;
+  /** yol yüksekliği (köprü/rampa); verilmezse düz zemin */
+  heightAt?: (x: number, y: number, z: number) => number;
   constructor(scene: THREE.Scene) {
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(),
       new THREE.MeshBasicMaterial({ color: '#f7c600', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
@@ -123,7 +125,7 @@ export class GpsLine {
   }
 
   /** Her kare: aracın (ara-değerlenmiş) konumundan başlayıp rotayı ~700 m çiz. Bellek ayırmaz. */
-  update(x: number, y: number) {
+  update(x: number, y: number, z = 0) {
     const pts = this.pts;
     if (!pts || this.hidden) { this.mesh.visible = false; return; }
     const nSeg = pts.length / 2 - 1;
@@ -164,8 +166,11 @@ export class GpsLine {
       g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
       g.setIndex(new THREE.BufferAttribute(idx, 1));
     }
-    const pos = this.pos, hw = 0.7, yy = 0.32;
+    const pos = this.pos, hw = 0.7;
+    let zz = z;
     for (let k = 0; k < n; k++) {
+      if (this.heightAt) zz = this.heightAt(P[k * 2], P[k * 2 + 1], zz);
+      const yy = 0.32 + zz;
       const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1);
       let dx = P[b * 2] - P[a * 2], dy = P[b * 2 + 1] - P[a * 2 + 1];
       const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;

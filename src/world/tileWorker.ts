@@ -1,9 +1,9 @@
 // Karo işçisi: indir → aç → çözümle → mesh dizileri + çarpışma verisi üret.
 // Ana iş parçacığı yalnızca BufferGeometry oluşturur.
 import { ShapeUtils, Vector2 } from 'three';
-import { fetchBinary, parseTile, pointInPoly, rng, type TileData } from './format';
+import { SEG, fetchBinary, parseTile, pointInPoly, rng, type TileData } from './format';
 
-export interface MeshArrays { pos: Float32Array; nor?: Float32Array; uv?: Float32Array; col?: Float32Array; idx: Uint32Array }
+export interface MeshArrays { pos: Float32Array; nor?: Float32Array; uv?: Float32Array; col?: Float32Array; sty?: Float32Array; idx: Uint32Array }
 export interface TileRequest {
   id: number; url: string; tx: number; ty: number;
   dropRadius: { x: number; y: number; r: number }[];   // merkezi bu dairede kalan binaları at
@@ -19,21 +19,35 @@ export interface TileResult {
   col?: { bPts: Float32Array; bOff: Uint32Array; bBox: Float32Array; segs: Float32Array };
 }
 
-const WALL_COLORS = ['#eadfca', '#e2d2b4', '#f1ebe0', '#d8c6a6', '#e9e4da', '#d6cbb8', '#efd9c0', '#e4d7c9', '#e8d6bd', '#ded8cc'];
 const ROOF_COLORS = ['#d9d4cc', '#cfc8bb', '#d4cbbb', '#c9c2b6'];
 const AREA_COLORS = ['#93b060', '#6f9148', '#5d93c2', '#86b066', '#a9a68c', '#a3a3a3'];
 const hex = (h: string) => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255].map(c => Math.pow(c, 2.2));
+const P = (...c: string[]) => c.map(hex);
+// bina türüne göre renkler (0 apartman, 1 ev, 2 ticari, 3 sanayi, 4 eski taş, 5 ibadet, 6 kamu)
+const PALETTES = [
+  P('#efe6d2', '#e8d9bb', '#f3eee4', '#e6cfa8', '#f0dcc8', '#dfe3e0', '#ecd2b8', '#e9e1c7', '#f2e2c4', '#d9c9ae', '#f0d0b8', '#e3e8ea', '#f2e6b8', '#d8dccf', '#f0c9a8'),
+  P('#f4ead8', '#efe0c4', '#e6d3b5', '#f2e6dc', '#ead8b0', '#f0d8c8'),
+  P('#e8e4dc', '#dcdcd8', '#efe6d6', '#d6d0c4'),
+  P('#c9c9c4', '#b8bcc0', '#d0ccc0', '#a9b4ba', '#c8bfae'),
+  P('#e3d3b0', '#dccaa4', '#e8dbbf', '#d8c49c'),
+  P('#ece4d2', '#e6dcc6'),
+  P('#e6dccb', '#d9d2c6', '#e0d6c0'),
+];
+const GLASS = P('#cfe0ec', '#d6dde4', '#c4d6dc', '#e0e4e8', '#c9d8d0');
+const SHOP_RGB = P('#c8382c', '#2f6db5', '#2e8b57', '#e0a02a', '#7a4ea3', '#d9d9d9', '#e86f2d', '#1f8a8a');
+const TILE_RGB = P('#b5553b', '#a84c34', '#c0643f', '#9e4a36');
 // Yol sınıfına göre asfalt tonu: otoyol koyu, ara sokak açık, servis yolu beton
 const ROAD_RGB = ['#3f4247', '#43464b', '#4a4d52', '#505357', '#56595d', '#5d6064', '#62656a', '#6d6f72', '#77786f', '#4a4d52'].map(hex);
 const WHITE = hex('#f1f1ea'), YELLOW = hex('#f2c230'), STEEL = hex('#b9bec4');
+const CONCRETE = hex('#bdb8ae'), CONCRETE_DARK = hex('#8e8a82');
 const SIDEWALK = hex('#b8b2a6'), BALLAST = hex('#6e6458'), SLEEPER = hex('#4a3b2c');
-const WALL_RGB = WALL_COLORS.map(hex), ROOF_RGB = ROOF_COLORS.map(hex), AREA_RGB = AREA_COLORS.map(hex);
+const ROOF_RGB = ROOF_COLORS.map(hex), AREA_RGB = AREA_COLORS.map(hex);
 
 // Yol yüksekliği: büyük yol üstte kalsın (z-çakışmasını önler)
 export const roadY = (cls: number) => 0.06 + (10 - cls) * 0.012;
 
 class Geo {
-  pos: number[] = []; nor: number[] = []; uv: number[] = []; col: number[] = []; idx: number[] = [];
+  pos: number[] = []; nor: number[] = []; uv: number[] = []; col: number[] = []; sty: number[] = []; idx: number[] = [];
   get n() { return this.pos.length / 3; }
   v(x: number, y: number, z: number, nx = 0, ny = 1, nz = 0) { this.pos.push(x, y, z); this.nor.push(nx, ny, nz); }
   out(withUv = false, withCol = false): MeshArrays | undefined {
@@ -41,6 +55,7 @@ class Geo {
     const r: MeshArrays = { pos: new Float32Array(this.pos), nor: new Float32Array(this.nor), idx: new Uint32Array(this.idx) };
     if (withUv) r.uv = new Float32Array(this.uv);
     if (withCol) r.col = new Float32Array(this.col);
+    if (this.sty.length) r.sty = new Float32Array(this.sty);
     return r;
   }
 }
@@ -62,7 +77,7 @@ function flatPoly(g: Geo, pts: Float32Array, h: number, rgb?: number[]) {
 }
 
 /** Şerit: merkez çizgiden `off` kadar kaydırılmış, yarı genişliği hw. rgb verilirse köşe rengi yazar. */
-function ribbon(g: Geo, p: Float32Array, hw: number, y: number, rgb?: number[], off = 0) {
+function ribbon(g: Geo, p: Float32Array, hw: number, y: number, rgb?: number[], off = 0, zs?: Float32Array, down = false) {
   const n = p.length / 2;
   const base = g.n;
   for (let i = 0; i < n; i++) {
@@ -76,17 +91,51 @@ function ribbon(g: Geo, p: Float32Array, hw: number, y: number, rgb?: number[], 
     const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
     const miter = Math.min(3, 1 / Math.max(0.35, nx * -dy1 + ny * dx1));
     const a = (off + hw) * miter, b = (off - hw) * miter;
-    g.v(x + nx * a, y, -(z + ny * a));
-    g.v(x + nx * b, y, -(z + ny * b));
+    const yy = y + (zs ? zs[i] : 0), ny2 = down ? -1 : 1;
+    g.v(x + nx * a, yy, -(z + ny * a), 0, ny2, 0);
+    g.v(x + nx * b, yy, -(z + ny * b), 0, ny2, 0);
     if (rgb) g.col.push(...rgb, ...rgb);
   }
   for (let i = 0; i < n - 1; i++) {
     const a = base + i * 2;
-    g.idx.push(a, a + 1, a + 3, a, a + 3, a + 2);
+    if (down) g.idx.push(a, a + 3, a + 1, a, a + 2, a + 3);
+    else g.idx.push(a, a + 1, a + 3, a, a + 3, a + 2);
+  }
+}
+
+/** Yolun bir kenarı boyunca dikey perde: alt/üst yükseklik nokta başına (rampa dolgusu, köprü korkuluğu). */
+function skirt(g: Geo, p: Float32Array, off: number, bot: (i: number) => number, top: (i: number) => number, rgb: number[]) {
+  const n = p.length / 2;
+  for (let i = 0; i < n - 1; i++) {
+    const ax = p[i * 2], ay = p[i * 2 + 1], bx = p[i * 2 + 2], by = p[i * 2 + 3];
+    const L = Math.hypot(bx - ax, by - ay); if (L < 0.01) continue;
+    const ux = (bx - ax) / L, uy = (by - ay) / L, nx = -uy * Math.sign(off), ny = ux * Math.sign(off);
+    const ox = -uy * off, oy = ux * off;
+    if (top(i) - bot(i) < 0.02 && top(i + 1) - bot(i + 1) < 0.02) continue;
+    const base = g.n;
+    g.v(ax + ox, bot(i), -(ay + oy), nx, 0, -ny); g.v(bx + ox, bot(i + 1), -(by + oy), nx, 0, -ny);
+    g.v(bx + ox, top(i + 1), -(by + oy), nx, 0, -ny); g.v(ax + ox, top(i), -(ay + oy), nx, 0, -ny);
+    for (let k = 0; k < 4; k++) g.col.push(...rgb);
+    if (off > 0) g.idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    else g.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+}
+
+/** Kutu (köprü ayağı): taban merkezi x,y; a yarı genişlik; y0..y1 yükseklik. */
+function box(g: Geo, x: number, y: number, a: number, y0: number, y1: number, rgb: number[]) {
+  const c = [[-a, -a], [a, -a], [a, a], [-a, a]];
+  for (let k = 0; k < 4; k++) {
+    const [ax, ay] = c[k], [bx, by] = c[(k + 1) % 4], nx = (ax + bx) / (2 * a), ny = (ay + by) / (2 * a);
+    const base = g.n;
+    g.v(x + ax, y0, -(y + ay), nx, 0, -ny); g.v(x + bx, y0, -(y + by), nx, 0, -ny);
+    g.v(x + bx, y1, -(y + by), nx, 0, -ny); g.v(x + ax, y1, -(y + ay), nx, 0, -ny);
+    for (let i = 0; i < 4; i++) g.col.push(...rgb);
+    g.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 }
 
 function disc(g: Geo, x: number, z: number, r: number, y: number, rgb?: number[]) {
+  if (r <= 0) return;
   const base = g.n, k = 10;
   g.v(x, y, -z);
   for (let i = 0; i < k; i++) { const a = (i / k) * Math.PI * 2; g.v(x + Math.cos(a) * r, y, -(z + Math.sin(a) * r)); }
@@ -94,7 +143,7 @@ function disc(g: Geo, x: number, z: number, r: number, y: number, rgb?: number[]
   for (let i = 0; i < k; i++) g.idx.push(base, base + 1 + i, base + 1 + ((i + 1) % k));
 }
 
-function dashes(g: Geo, p: Float32Array, y: number, rgb = WHITE, off = 0) {
+function dashes(g: Geo, p: Float32Array, y: number, rgb = WHITE, off = 0, zs?: Float32Array) {
   let carry = 0;
   for (let i = 0; i < p.length / 2 - 1; i++) {
     const x0 = p[i * 2], z0 = p[i * 2 + 1], dx = p[i * 2 + 2] - x0, dz = p[i * 2 + 3] - z0;
@@ -102,14 +151,66 @@ function dashes(g: Geo, p: Float32Array, y: number, rgb = WHITE, off = 0) {
     const ux = dx / L, uz = dz / L, w = 0.12;
     for (let s = carry; s < L - 3; s += 9) {
       const ax = x0 + ux * s + uz * off, az = z0 + uz * s - ux * off, bx = ax + ux * 3, bz = az + uz * 3;
-      const base = g.n;
-      g.v(ax - uz * w, y, -(az + ux * w)); g.v(ax + uz * w, y, -(az - ux * w));
-      g.v(bx - uz * w, y, -(bz + ux * w)); g.v(bx + uz * w, y, -(bz - ux * w));
+      const base = g.n, za = y + (zs ? zs[i] + (zs[i + 1] - zs[i]) * s / L : 0), zb = y + (zs ? zs[i] + (zs[i + 1] - zs[i]) * (s + 3) / L : 0);
+      g.v(ax - uz * w, za, -(az + ux * w)); g.v(ax + uz * w, za, -(az - ux * w));
+      g.v(bx - uz * w, zb, -(bz + ux * w)); g.v(bx + uz * w, zb, -(bz - ux * w));
       g.idx.push(base, base + 1, base + 3, base, base + 3, base + 2);
       for (let k = 0; k < 4; k++) g.col.push(...rgb);
       carry = s + 9 - L;
     }
     carry = Math.max(0, carry);
+  }
+}
+
+/** Düz üçgen (kendi normaliyle); normal `out` yönüne bakacak şekilde çevrilir. */
+function tri(g: Geo, a: number[], b: number[], c: number[], rgb: number[], out: number[]) {
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+  let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+  const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+  const flip = nx * out[0] + ny * out[1] + nz * out[2] < 0;
+  if (flip) { nx = -nx; ny = -ny; nz = -nz; }
+  const base = g.n;
+  for (const v of flip ? [a, c, b] : [a, b, c]) { g.v(v[0], v[1], v[2], nx, ny, nz); g.col.push(...rgb); }
+  g.idx.push(base, base + 1, base + 2);
+}
+
+/** Dörtgen tabana beşik çatı: mahya uzun kenara paralel. Alın üçgenleri duvar renginde. */
+function gableRoof(g: Geo, p: Float32Array, h: number, rgb: number[], wallRgb: number[]) {
+  const P = [0, 1, 2, 3].map(i => [p[i * 2], p[i * 2 + 1]]);
+  const d = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const k = d(P[0], P[1]) >= d(P[1], P[2]) ? 0 : 1;
+  const [A, B, C, D] = [P[k], P[k + 1], P[(k + 2) % 4], P[(k + 3) % 4]];
+  const short = d(B, C), rh = Math.min(2.4, short * 0.32);
+  const mid = (a: number[], b: number[]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  const ra = mid(D, A), rb = mid(B, C), cx = (A[0] + C[0]) / 2, cy = (A[1] + C[1]) / 2;
+  const V = (q: number[], y: number) => [q[0], y, -q[1]];
+  const e = 0.35; // saçak payı
+  const ext = (q: number[]) => [q[0] + (q[0] - cx) * e / short * 2, q[1] + (q[1] - cy) * e / short * 2];
+  const [eA, eB, eC, eD] = [ext(A), ext(B), ext(C), ext(D)];
+  const up = (q: number[]) => [q[0] - cx, 3, -(q[1] - cy)];
+  tri(g, V(eA, h - 0.15), V(eB, h - 0.15), V(rb, h + rh), rgb, up(mid(A, B)));
+  tri(g, V(eA, h - 0.15), V(rb, h + rh), V(ra, h + rh), rgb, up(mid(A, B)));
+  tri(g, V(eC, h - 0.15), V(eD, h - 0.15), V(ra, h + rh), rgb, up(mid(C, D)));
+  tri(g, V(eC, h - 0.15), V(ra, h + rh), V(rb, h + rh), rgb, up(mid(C, D)));
+  const side = (q: number[]) => [q[0] - cx, 0, -(q[1] - cy)];
+  tri(g, V(D, h), V(A, h), V(ra, h + rh), wallRgb, side(ra));
+  tri(g, V(B, h), V(C, h), V(rb, h + rh), wallRgb, side(rb));
+}
+
+/** Düz çatı kenarına alçak duvar (korkuluk). */
+function parapet(g: Geo, p: Float32Array, h: number, rgb: number[]) {
+  const n = p.length / 2, t = 0.25, ph = 0.7;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, ax = p[i * 2], ay = p[i * 2 + 1], bx = p[j * 2], by = p[j * 2 + 1];
+    const L = Math.hypot(bx - ax, by - ay); if (L < 0.3) continue;
+    const nx = (by - ay) / L, ny = -(bx - ax) / L; // dış normal (x, y)
+    // dış yüz + üst yüz + iç yüz
+    const faces: [number[], number[], number[], number[], number[]][] = [
+      [[ax, h, -ay], [bx, h, -by], [bx, h + ph, -by], [ax, h + ph, -ay], [nx, 0, -ny]],
+      [[ax, h + ph, -ay], [bx, h + ph, -by], [bx - nx * t, h + ph, -(by - ny * t)], [ax - nx * t, h + ph, -(ay - ny * t)], [0, 1, 0]],
+      [[ax - nx * t, h, -(ay - ny * t)], [bx - nx * t, h, -(by - ny * t)], [bx - nx * t, h + ph, -(by - ny * t)], [ax - nx * t, h + ph, -(ay - ny * t)], [-nx, 0, ny]],
+    ];
+    for (const [a, b, c, d, o] of faces) { tri(g, a, b, c, rgb, o); tri(g, a, c, d, rgb, o); }
   }
 }
 
@@ -131,23 +232,46 @@ function build(req: TileRequest, d: TileData): TileResult {
   // Yollar (büyük sınıf en son ki üstte görünsün)
   const sorted = d.roads.slice().sort((a, b) => b.cls - a.cls);
   const trams = sorted.filter(r => r.cls === 10);
+  // yüksek yollar (köprü/rampa) en son çizilir ki alttaki yolların üstünde kalsın
+  sorted.sort((a, b) => (a.z ? 1 : 0) - (b.z ? 1 : 0));
   for (const r of sorted) {
     if (r.cls === 10) continue;
-    const hw = r.w / 2, y = roadY(r.cls), p = r.pts, rgb = ROAD_RGB[r.cls] ?? ROAD_RGB[6];
+    const hw = r.w / 2, y = roadY(r.cls), p = r.pts, rgb = ROAD_RGB[r.cls] ?? ROAD_RGB[6], zs = r.z;
+    const zAt = (i: number) => (zs ? zs[i] : 0), n = p.length / 2;
     // kaldırım: tüm yolların altında, ara sokaklar ve ana caddelerde
-    if (r.cls >= 2 && r.cls <= 7) ribbon(roads, p, hw + 1.7, 0.045, SIDEWALK);
-    ribbon(roads, p, hw, y, rgb);
-    disc(roads, p[0], p[1], hw, y - 0.001, rgb);
-    disc(roads, p[p.length - 2], p[p.length - 1], hw, y - 0.001, rgb);
+    if (r.cls >= 2 && r.cls <= 7 && !r.bridge) ribbon(roads, p, hw + 1.7, 0.045, SIDEWALK, 0, zs);
+    ribbon(roads, p, hw, y, rgb, 0, zs);
+    disc(roads, p[0], p[1], zAt(0) > 0.5 ? 0 : hw, y - 0.001, rgb);
+    disc(roads, p[p.length - 2], p[p.length - 1], zAt(n - 1) > 0.5 ? 0 : hw, y - 0.001, rgb);
     const ly = y + 0.01;
     if (r.cls <= 3 && r.w >= 9) {                       // ana yol: kenar çizgileri
-      ribbon(dash, p, 0.1, ly, WHITE, hw - 0.45); ribbon(dash, p, 0.1, ly, WHITE, -(hw - 0.45));
+      ribbon(dash, p, 0.1, ly, WHITE, hw - 0.45, zs); ribbon(dash, p, 0.1, ly, WHITE, -(hw - 0.45), zs);
     }
     if (!r.ow && r.cls <= 2 && r.w >= 10) {             // bölünmemiş ana yol: çift sarı orta çizgi
-      ribbon(dash, p, 0.08, ly, YELLOW, 0.2); ribbon(dash, p, 0.08, ly, YELLOW, -0.2);
-    } else if (r.w >= 6 && !r.ow && r.cls <= 6) dashes(dash, p, ly);
-    else if (r.ow && r.w >= 9 && r.cls <= 4) { dashes(dash, p, ly, WHITE, r.w / 4); dashes(dash, p, ly, WHITE, -r.w / 4); }
-    for (let i = 0; i < p.length / 2 - 1; i++) segs.push(p[i * 2], p[i * 2 + 1], p[i * 2 + 2], p[i * 2 + 3], hw, r.cls);
+      ribbon(dash, p, 0.08, ly, YELLOW, 0.2, zs); ribbon(dash, p, 0.08, ly, YELLOW, -0.2, zs);
+    } else if (r.w >= 6 && !r.ow && r.cls <= 6) dashes(dash, p, ly, WHITE, 0, zs);
+    else if (r.ow && r.w >= 9 && r.cls <= 4) { dashes(dash, p, ly, WHITE, r.w / 4, zs); dashes(dash, p, ly, WHITE, -r.w / 4, zs); }
+    if (zs) {
+      // köprü: tabla altı, korkuluk, ayaklar; rampa: toprak dolgu yerine beton perde
+      const deck = (i: number) => zs[i] > 2.6;
+      const bot = (i: number) => (deck(i) ? zs[i] - 0.9 : 0), top = (i: number) => zs[i] + y + (zs[i] > 0.8 ? 0.95 : 0.02);
+      for (const side of [1, -1]) {
+        skirt(roads, p, side * (hw + 0.25), bot, top, CONCRETE);
+        skirt(roads, p, side * (hw + 0.05), i => zs[i] + y, top, CONCRETE);   // korkuluğun iç yüzü
+      }
+      ribbon(roads, p, hw + 0.25, -0.9, CONCRETE_DARK, 0, zs, true);
+      let carry = 8;
+      for (let i = 0; i < n - 1; i++) {
+        const x0 = p[i * 2], y0 = p[i * 2 + 1], dx = p[i * 2 + 2] - x0, dy = p[i * 2 + 3] - y0, L = Math.hypot(dx, dy);
+        let s = carry;
+        for (; s < L; s += 22) {
+          const zz = zs[i] + (zs[i + 1] - zs[i]) * s / L;
+          if (zz > 2.6) box(roads, x0 + dx * s / L, y0 + dy * s / L, Math.min(0.8, hw * 0.3), 0, zz - 0.85, CONCRETE);
+        }
+        carry = s - L;
+      }
+    }
+    for (let i = 0; i < n - 1; i++) segs.push(p[i * 2], p[i * 2 + 1], p[i * 2 + 2], p[i * 2 + 3], hw, r.cls, zAt(i), zAt(i + 1));
   }
 
   // Tramvay: balast + travers (yolun altında kalır, cadde içindeyse yalnız raylar görünür) + raylar en üstte
@@ -169,6 +293,28 @@ function build(req: TileRequest, d: TileData): TileResult {
     for (const o of [-0.72, 0.72]) ribbon(dash, p, 0.07, 0.205, STEEL, o);
   }
 
+  // yol üstünde ağaç/lamba olmasın: segmentleri 32 m'lik kovalara dağıt, yakınlık sorgusu
+  const B = 32, buckets = new Map<number, number[]>();
+  for (let i = 0; i < segs.length; i += SEG) {
+    const r = segs[i + 4] + 3;
+    const bx0 = Math.floor((Math.min(segs[i], segs[i + 2]) - r) / B), bx1 = Math.floor((Math.max(segs[i], segs[i + 2]) + r) / B);
+    const by0 = Math.floor((Math.min(segs[i + 1], segs[i + 3]) - r) / B), by1 = Math.floor((Math.max(segs[i + 1], segs[i + 3]) + r) / B);
+    for (let bx = bx0; bx <= bx1; bx++) for (let by = by0; by <= by1; by++) {
+      const k = bx * 100003 + by; let a = buckets.get(k); if (!a) buckets.set(k, a = []); a.push(i);
+    }
+  }
+  const onRoad = (x: number, y: number, margin: number) => {
+    const a = buckets.get(Math.floor(x / B) * 100003 + Math.floor(y / B));
+    if (!a) return false;
+    for (const i of a) {
+      const ax = segs[i], ay = segs[i + 1], dx = segs[i + 2] - ax, dy = segs[i + 3] - ay;
+      const L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
+      if (segs[i + 6] > 2.6 && segs[i + 7] > 2.6) continue; // köprü altı: zemin serbest
+      if (Math.hypot(ax + dx * t - x, ay + dy * t - y) < segs[i + 4] + margin) return true;
+    }
+    return false;
+  };
+
   // Binalar
   const bPts: number[] = [], bOff: number[] = [], bBox: number[] = [];
   d.buildings.forEach((b, bi) => {
@@ -183,28 +329,49 @@ function build(req: TileRequest, d: TileData): TileResult {
     if (req.dropContain.some(c => c.x > minX && c.x < maxX && c.y > minY && c.y < maxY && pointInPoly(c.x, c.y, p))) return;
 
     const br = rng((req.tx * 7919 + req.ty * 104729 + bi * 31) >>> 0);
-    const wall = WALL_RGB[Math.floor(br() * WALL_RGB.length)], roof = ROOF_RGB[Math.floor(br() * ROOF_RGB.length)];
-    const h = b.h;
+    const h = b.h, kind = b.kind, area = Math.abs(polyArea(p));
+    const pal = PALETTES[kind] ?? PALETTES[0];
+    let wall = pal[Math.floor(br() * pal.length)];
+    // cephe stili (textures.ts facadeAtlas)
+    let style = kind === 1 ? 6 : kind === 3 ? 5 : kind === 4 ? 3 : kind === 5 ? 7 : kind === 6 ? (br() < 0.5 ? 7 : 1)
+      : kind === 2 ? (h > 14 || br() < 0.35 ? 2 : 1) : (br() < 0.5 ? 0 : 1);
+    if (kind === 0 && h > 28 && br() < 0.3) style = 2;
+    if (style === 2) wall = GLASS[Math.floor(br() * GLASS.length)];
+    const seed = br() * 0.9, sty = style + seed;
+    // ana caddeye bakan apartman/ticari binanın zemin katı dükkân
+    const shop = (kind === 0 || kind === 2) && h > 5 && onRoad(cx, cy, Math.sqrt(area) * 0.5 + 9);
+    const shopRgb = SHOP_RGB[Math.floor(br() * SHOP_RGB.length)];
     let u = 0;
+    const quad = (ax: number, ay: number, bx: number, by: number, nx: number, nz: number, y0: number, y1: number, u0: number, u1: number, rgb: number[], st: number) => {
+      const base = walls.n;
+      walls.v(ax, y0, -ay, nx, 0, nz); walls.v(bx, y0, -by, nx, 0, nz);
+      walls.v(bx, y1, -by, nx, 0, nz); walls.v(ax, y1, -ay, nx, 0, nz);
+      walls.uv.push(u0, y0 / 3.1, u1, y0 / 3.1, u1, y1 / 3.1, u0, y1 / 3.1);
+      for (let k = 0; k < 4; k++) { walls.col.push(...rgb); walls.sty.push(st); }
+      walls.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    };
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const ax = p[i * 2], ay = p[i * 2 + 1], bx = p[j * 2], by = p[j * 2 + 1];
       const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy);
       if (L < 0.05) continue;
       const nx = dy / L, nz = dx / L; // dışa bakan normal (CCW çokgen)
-      const base = walls.n;
-      walls.v(ax, 0, -ay, nx, 0, nz); walls.v(bx, 0, -by, nx, 0, nz);
-      walls.v(bx, h, -by, nx, 0, nz); walls.v(ax, h, -ay, nx, 0, nz);
-      const u0 = u / 4.2, u1 = (u + L) / 4.2, v1 = h / 3.1;
-      walls.uv.push(u0, 0, u1, 0, u1, v1, u0, v1);
-      for (let k = 0; k < 4; k++) walls.col.push(...wall);
-      walls.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-      u += L;
+      // pencere aralığı duvara tam otursun: kenar boyunca tam sayıda hücre
+      const cells = Math.max(1, Math.round(L / 4.2)), u0 = u, u1 = u + cells;
+      if (shop) { quad(ax, ay, bx, by, nx, nz, 0, 3.1, u0, u1, shopRgb, 4 + seed); quad(ax, ay, bx, by, nx, nz, 3.1, h, u0, u1, wall, sty); }
+      else quad(ax, ay, bx, by, nx, nz, 0, h, u0, u1, wall, sty);
+      u = u1;
     }
-    flatPoly(roofs, p, h, roof);
-    const area = polyArea(p);
+    // çatı: küçük dörtgen ev/bina → kiremit beşik çatı, diğerleri düz (taş binada açık taş)
+    const gable = n === 4 && h <= 9 && (kind === 1 || (area < 220 && kind !== 3 && kind !== 5 && br() < 0.7));
+    if (gable) gableRoof(roofs, p, h, TILE_RGB[Math.floor(br() * TILE_RGB.length)], wall);
+    else {
+      const roof = kind === 4 || kind === 5 ? hex('#e4d8bd') : ROOF_RGB[Math.floor(br() * ROOF_RGB.length)];
+      flatPoly(roofs, p, h, roof);
+      if (h > 6 && kind !== 3) parapet(roofs, p, h, wall);
+    }
     // Çatı üstü: su deposu + güneş paneli
-    if (area > 60 && h < 45) {
+    if (!gable && area > 60 && h < 45) {
       const k = Math.floor(br() * 3);
       for (let t = 0; t < k; t++) for (let tries = 0; tries < 6; tries++) {
         const x = minX + br() * (maxX - minX), y = minY + br() * (maxY - minY);
@@ -221,27 +388,6 @@ function build(req: TileRequest, d: TileData): TileResult {
     for (let i = 0, s = 0; i < bOffU.length; s = bOffU[i++]) {
       if (x < bBoxF[i * 4] || y < bBoxF[i * 4 + 1] || x > bBoxF[i * 4 + 2] || y > bBoxF[i * 4 + 3]) continue;
       if (pointInPoly(x, y, bPtsF, s, (bOffU[i] - s) / 2)) return true;
-    }
-    return false;
-  };
-
-  // yol üstünde ağaç/lamba olmasın: segmentleri 32 m'lik kovalara dağıt, yakınlık sorgusu
-  const B = 32, buckets = new Map<number, number[]>();
-  for (let i = 0; i < segs.length; i += 6) {
-    const r = segs[i + 4] + 3;
-    const bx0 = Math.floor((Math.min(segs[i], segs[i + 2]) - r) / B), bx1 = Math.floor((Math.max(segs[i], segs[i + 2]) + r) / B);
-    const by0 = Math.floor((Math.min(segs[i + 1], segs[i + 3]) - r) / B), by1 = Math.floor((Math.max(segs[i + 1], segs[i + 3]) + r) / B);
-    for (let bx = bx0; bx <= bx1; bx++) for (let by = by0; by <= by1; by++) {
-      const k = bx * 100003 + by; let a = buckets.get(k); if (!a) buckets.set(k, a = []); a.push(i);
-    }
-  }
-  const onRoad = (x: number, y: number, margin: number) => {
-    const a = buckets.get(Math.floor(x / B) * 100003 + Math.floor(y / B));
-    if (!a) return false;
-    for (const i of a) {
-      const ax = segs[i], ay = segs[i + 1], dx = segs[i + 2] - ax, dy = segs[i + 3] - ay;
-      const L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
-      if (Math.hypot(ax + dx * t - x, ay + dy * t - y) < segs[i + 4] + margin) return true;
     }
     return false;
   };
@@ -308,7 +454,7 @@ function transferables(r: TileResult): Transferable[] {
   const out: Transferable[] = [];
   for (const m of [r.roads, r.dashes, r.areas, r.walls, r.roofs]) {
     if (!m) continue;
-    for (const a of [m.pos, m.nor, m.uv, m.col, m.idx]) if (a) out.push(a.buffer);
+    for (const a of [m.pos, m.nor, m.uv, m.col, m.sty, m.idx]) if (a) out.push(a.buffer);
   }
   if (r.trees) out.push(r.trees.buffer);
   if (r.tanks) out.push(r.tanks.buffer);
