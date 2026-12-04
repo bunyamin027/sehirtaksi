@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Car } from './car/physics';
 import { Input } from './car/input';
 import { makeCar, buildCar, loadCarModels } from './car/taxiModel';
+import { textTexture } from './world/textures';
 import { cachedFetch, fetchBinary, parseGraph, type Graph, type Manifest } from './world/format';
 import { TileManager } from './world/TileManager';
 import { baseOf, lastCity, loadCatalog, setLastCity, stateOf } from './world/cityStore';
@@ -384,13 +385,54 @@ addEventListener('keydown', e => {
 // ---------------------------------------------------------------- kamera
 let camMode: 'chase' | 'cockpit' | 'top' | 'garage' = 'chase';
 // kokpit: gövde gizlenir, önde basit bir gösterge paneli görünür
-const dash = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.16, 0.5), new THREE.MeshStandardMaterial({ color: '#1c1d21', roughness: 0.8 }));
-dash.visible = false;
+// Kokpit iç mekânı (taksinin yerel ekseni: ön = +z, +x = sürücü tarafı/sol). Göz: (0.38, 1.08, 0.1)
+const cockpit = new THREE.Group(); cockpit.visible = false;
+const steerWheel = new THREE.Group();
+{
+  const dark = new THREE.MeshStandardMaterial({ color: '#3b3d44', roughness: 0.8 });
+  const soft = new THREE.MeshStandardMaterial({ color: '#4d5058', roughness: 0.55 });
+  const trim = new THREE.MeshStandardMaterial({ color: '#8d9096', roughness: 0.35, metalness: 0.6 });
+  const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); cockpit.add(o); return o;
+  };
+  box(1.75, 0.2, 0.7, dark, 0, 0.7, 0.95);                       // torpido
+  box(1.7, 0.03, 0.03, trim, 0, 0.81, 0.62);                      // torpido kenar çıtası
+  const hood = box(0.42, 0.1, 0.22, soft, 0.38, 0.84, 0.74); hood.rotation.x = -0.25; // gösterge siperi
+  // gösterge ekranı
+  const gc = document.createElement('canvas'); gc.width = 256; gc.height = 96;
+  const gx = gc.getContext('2d')!; gx.fillStyle = '#05070a'; gx.fillRect(0, 0, 256, 96);
+  gx.strokeStyle = '#3fd0ff'; gx.lineWidth = 5; for (const cx of [64, 192]) { gx.beginPath(); gx.arc(cx, 52, 34, Math.PI * 0.8, Math.PI * 2.2); gx.stroke(); }
+  const gauge = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.13), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gc), toneMapped: false }));
+  gauge.position.set(0.38, 0.83, 0.64); gauge.rotation.y = Math.PI; gauge.rotation.x = 0.3; cockpit.add(gauge);
+  // taksimetre (orta konsol üstü)
+  const tm = textTexture('₺ TAKSİMETRE', 256, 64, '#0b0b0b', '#ff3b30', 30);
+  const meter = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.07, 0.12), [dark, dark, dark, dark, new THREE.MeshBasicMaterial({ map: tm, toneMapped: false }), dark]);
+  meter.position.set(0, 0.84, 0.7); meter.rotation.y = Math.PI; cockpit.add(meter);
+  // ön cam direkleri + tavan çıtası + iç dikiz aynası
+  for (const sx of [-1, 1]) {
+    const p = box(0.07, 0.62, 0.08, dark, sx * 0.76, 1.22, 0.62); p.rotation.x = -0.62; p.rotation.z = sx * 0.08;
+    const door = box(0.06, 0.24, 1.6, soft, sx * 0.84, 0.78, -0.1); door.rotation.z = sx * 0.05; // kapı paneli
+  }
+  box(1.5, 0.07, 0.35, dark, 0, 1.44, 0.36);
+  box(0.24, 0.07, 0.03, dark, 0, 1.33, 0.5);
+  box(0.03, 0.08, 0.03, dark, 0, 1.39, 0.42);
+  // direksiyon: simit + 3 kol + göbek, sürücüye dönük ve hafif yatık
+  steerWheel.position.set(0.38, 0.84, 0.5); steerWheel.rotation.x = -0.35;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.022, 8, 32), soft); steerWheel.add(rim);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 16).rotateX(Math.PI / 2), dark); steerWheel.add(hub);
+  for (const a of [0, Math.PI * 0.85, -Math.PI * 0.85]) {
+    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.028, 0.02), dark);
+    sp.position.set(Math.cos(a + Math.PI / 2) * -0.0, 0, 0); sp.rotation.z = a; sp.translateX(0.09); steerWheel.add(sp);
+  }
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.3, 10).rotateX(Math.PI / 2), dark); col.position.set(0, 0, 0.17); steerWheel.add(col);
+  cockpit.add(steerWheel);
+}
 const setCockpit = (on: boolean) => {
   const body = taxi.userData.body as THREE.Object3D; body.visible = !on;
   for (const w of taxi.userData.wheels as THREE.Object3D[]) w.visible = !on;
-  if (dash.parent !== taxi) taxi.add(dash);
-  dash.position.set(0, 0.93, 0.7); dash.visible = on;
+  if (cockpit.parent !== taxi) taxi.add(cockpit);
+  cockpit.visible = on;
+  camera.near = on ? 0.08 : 0.5; camera.updateProjectionMatrix(); // yakın düzlem: direksiyon kesilmesin
 };
 input.onCamera = () => { if (camMode === 'garage') return; camMode = camMode === 'chase' ? 'cockpit' : camMode === 'cockpit' ? 'top' : 'chase'; setCockpit(camMode === 'cockpit'); camera.up.set(0, 1, 0); snapCam = true; };
 let snapCam = true;
@@ -511,6 +553,7 @@ renderer.setAnimationLoop(() => {
   (taxi.userData.tail as THREE.MeshBasicMaterial).color.set(braking ? '#ff2a1f' : sky.night > 0.3 ? '#c0221c' : '#8a1712');
   const wheels = taxi.userData.wheels as THREE.Object3D[];
   wheels[0].rotation.y = wheels[1].rotation.y = car.steer;
+  if (cockpit.visible) steerWheel.rotation.z = -car.steer * 5; // direksiyon simidi teker açısının ~5 katı döner
   for (const w of wheels) w.children[0].rotation.x += car.speed * dt / 0.36;
 
   updateCamera(dt);
