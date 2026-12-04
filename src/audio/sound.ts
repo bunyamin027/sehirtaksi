@@ -93,5 +93,7 @@ export class Sound {
   }
   ding() { this.tone(880, 0.25, 'sine', 0.25); this.tone(1320, 0.4, 'sine', 0.2, 0.12); }
   cash() { [1046, 1318, 1568, 2093].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.18, i * 0.07)); }
+  /** yeni rota: iki inen ton */
+  reroute() { this.tone(880, 0.1, 'sine', 0.18); this.tone(587, 0.16, 'sine', 0.18, 0.11); }
   offer() { this.tone(660, 0.12, 'sine', 0.2); this.tone(990, 0.2, 'sine', 0.2, 0.1); }
 }

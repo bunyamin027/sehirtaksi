@@ -45,9 +45,10 @@ export class Missions {
   private wrongWay = 0; private wrongWayEvents = 0; private inWrongWay = false;
   private offRoadT = 0;
   private rerouteCd = 0; private gpsCd = 0;
+  private offT = 0; private backT = 0; private rerouteMsg = 0;
   private rand = Math.random;
   private streak = 0;
-  onEvent?: (e: 'offer' | 'pickup' | 'paid' | 'failed') => void;
+  onEvent?: (e: 'offer' | 'pickup' | 'paid' | 'failed' | 'reroute') => void;
   /** Garaj etkileri: ücret çarpanı (VIP taksi), çarpma toleransı (sağlam araç). */
   fareMul: (j: Job) => number = () => 1;
   crashTolerance = 1;
@@ -210,8 +211,16 @@ export class Missions {
     let remaining = Math.hypot(this.target().x - c.x, this.target().y - c.y);
     if (this.route) {
       const pr = projectOnRoute(this.route, c.x, c.y, this.progress);
-      if (pr.d > 35 && this.rerouteCd <= 0) this.reroute();
-      else {
+      // rotadan sapma: yanlış sokağa girince (15 m) ya da rotada ters yöne gidince yeni rota
+      const p = this.route.pts, sg = Math.min(pr.seg, p.length / 2 - 2);
+      const sdx = p[sg * 2 + 2] - p[sg * 2], sdy = p[sg * 2 + 3] - p[sg * 2 + 1], sl = Math.hypot(sdx, sdy) || 1;
+      const dot = (Math.cos(c.heading) * sdx + Math.sin(c.heading) * sdy) / sl;
+      this.offT = pr.d > 15 ? this.offT + dt : 0;
+      this.backT = pr.d < 15 && dot < -0.5 && c.speed > 4 ? this.backT + dt : 0;
+      if ((this.offT > 0.6 || this.backT > 1.5 || pr.d > 35) && this.rerouteCd <= 0) {
+        this.reroute(); this.offT = this.backT = 0;
+        if (!this.gps.hidden) { this.rerouteMsg = 3; this.view.toast('↻ Rotadan çıktın, yeni rota oluşturuldu'); this.onEvent?.('reroute'); }
+      } else {
         if (pr.seg !== this.progress || this.gpsCd <= 0) { this.progress = pr.seg; this.drawGps(); this.gpsCd = 0.25; }
         remaining = Math.max(0, this.route.length - pr.along);
       }
@@ -224,7 +233,8 @@ export class Missions {
       this.view.failed(j); this.onEvent?.('failed');
       return;
     }
-    const warn = this.inWrongWay ? 'TERS YÖN!' : c.offRoad ? 'Yol dışı' : '';
+    this.rerouteMsg -= dt;
+    const warn = this.inWrongWay ? 'TERS YÖN!' : this.backT > 0.5 ? 'Yanlış yön, geri dön' : this.rerouteMsg > 0 ? 'Yeni rota' : c.offRoad ? 'Yol dışı' : '';
     this.view.active(j, this.phase === 'dropoff' ? 'dropoff' : 'pickup', remaining, this.timeLeft, warn);
 
     // yolcu araca yürüyor: araç kıpırdarsa beklemeye döner

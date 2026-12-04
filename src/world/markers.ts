@@ -100,58 +100,82 @@ export class Beacon {
 /** Rota boyunca yol üstüne çizilen sarı şerit. */
 export class GpsLine {
   private mesh: THREE.Mesh;
+  private pts: number[] | null = null;
+  private hint = 0;
+  private pos = new Float32Array(0);
+  private P: number[] = [];
+  /** GPS'siz sürüş: çizgi hiç gösterilmez */
+  hidden = false;
   constructor(scene: THREE.Scene) {
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(),
-      new THREE.MeshBasicMaterial({ color: '#f7c600', transparent: true, opacity: 0.75, depthWrite: false }));
+      new THREE.MeshBasicMaterial({ color: '#f7c600', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
     this.mesh.renderOrder = 2;
     this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
     scene.add(this.mesh);
   }
 
-  /** pts: paket koordinatı [x0,y0,x1,y1,…]; from: çizime başlanacak nokta indeksi */
-  /** GPS'siz sürüş: çizgi hiç gösterilmez */
-  hidden = false;
-  set(pts: number[] | null, from = 0, start?: { x: number; y: number }) {
-    const g = this.mesh.geometry;
-    if (!pts || pts.length < 4 || this.hidden) { g.setDrawRange(0, 0); this.mesh.visible = false; return; }
-    const P: number[] = [];
-    let i0 = from;
-    if (start) {
-      // aracın rotadaki izdüşümünü bul, çizgi aracın önünden (6 m ileriden) başlasın; arkada kalan parça çizilmez
-      let best = Infinity, bi = from, bt = 0;
-      for (let i = from; i < pts.length / 2 - 1; i++) {
-        const ax = pts[i * 2], ay = pts[i * 2 + 1], dx = pts[i * 2 + 2] - ax, dy = pts[i * 2 + 3] - ay;
-        const L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((start.x - ax) * dx + (start.y - ay) * dy) / L2));
-        const d = Math.hypot(ax + dx * t - start.x, ay + dy * t - start.y);
-        if (d < best) { best = d; bi = i; bt = t; }
-      }
-      let need = 2.6, i = bi, t = bt; // aracın burnu kadar ileriden başla
-      while (i < pts.length / 2 - 1) {
-        const dx = pts[i * 2 + 2] - pts[i * 2], dy = pts[i * 2 + 3] - pts[i * 2 + 1], L = Math.hypot(dx, dy);
-        const rest = L * (1 - t);
-        if (rest >= need) { t += need / (L || 1); break; }
-        need -= rest; i++; t = 0;
-      }
-      if (i >= pts.length / 2 - 1) { g.setDrawRange(0, 0); this.mesh.visible = false; return; }
-      P.push(pts[i * 2] + (pts[i * 2 + 2] - pts[i * 2]) * t, pts[i * 2 + 1] + (pts[i * 2 + 3] - pts[i * 2 + 1]) * t);
-      i0 = i + 1;
+  /** Rotayı ver (paket koordinatı [x0,y0,x1,y1,…]); çizim her karede update() ile araçtan yapılır. */
+  set(pts: number[] | null, from = 0, _start?: { x: number; y: number }) {
+    if (pts !== this.pts) this.hint = Math.max(0, from - 1);
+    this.pts = pts && pts.length >= 4 ? pts : null;
+    if (!this.pts || this.hidden) this.mesh.visible = false;
+  }
+
+  /** Her kare: aracın (ara-değerlenmiş) konumundan başlayıp rotayı ~700 m çiz. Bellek ayırmaz. */
+  update(x: number, y: number) {
+    const pts = this.pts;
+    if (!pts || this.hidden) { this.mesh.visible = false; return; }
+    const nSeg = pts.length / 2 - 1;
+    // izdüşüm: son bilinen parçanın çevresinde ara
+    let best = Infinity, bi = this.hint, bt = 0;
+    for (let i = Math.max(0, this.hint - 3); i < Math.min(nSeg, this.hint + 40); i++) {
+      const ax = pts[i * 2], ay = pts[i * 2 + 1], dx = pts[i * 2 + 2] - ax, dy = pts[i * 2 + 3] - ay;
+      const L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
+      const d = Math.hypot(ax + dx * t - x, ay + dy * t - y);
+      if (d < best) { best = d; bi = i; bt = t; }
     }
-    for (let i = i0 * 2; i < pts.length; i += 2) P.push(pts[i], pts[i + 1]);
-    if (P.length < 4) { g.setDrawRange(0, 0); this.mesh.visible = false; return; }
-    const n = P.length / 2, hw = 0.7, y = 0.32;
-    const pos = new Float32Array(n * 6), idx: number[] = [];
-    for (let i = 0; i < n; i++) {
-      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+    this.hint = bi;
+    // çizgi aracın altından (merkezin 0,5 m önünden) başlar
+    let need = 0.5, i = bi, t = bt;
+    while (i < nSeg) {
+      const L = Math.hypot(pts[i * 2 + 2] - pts[i * 2], pts[i * 2 + 3] - pts[i * 2 + 1]);
+      const rest = L * (1 - t);
+      if (rest >= need) { t += need / (L || 1); break; }
+      need -= rest; i++; t = 0;
+    }
+    if (i >= nSeg) { this.mesh.visible = false; return; }
+    const P = this.P; P.length = 0;
+    P.push(pts[i * 2] + (pts[i * 2 + 2] - pts[i * 2]) * t, pts[i * 2 + 1] + (pts[i * 2 + 3] - pts[i * 2 + 1]) * t);
+    let len = 0;
+    for (let k = i + 1; k <= nSeg && len < 700; k++) {
+      len += Math.hypot(pts[k * 2] - P[P.length - 2], pts[k * 2 + 1] - P[P.length - 1]);
+      P.push(pts[k * 2], pts[k * 2 + 1]);
+    }
+    const n = P.length / 2;
+    if (n < 2) { this.mesh.visible = false; return; }
+    const g = this.mesh.geometry;
+    if (this.pos.length < n * 6) {
+      // kapasiteyi büyüt (nadiren): konum + sabit üçgen dizini
+      const cap = Math.max(64, n * 2);
+      this.pos = new Float32Array(cap * 6);
+      const idx = new Uint32Array((cap - 1) * 6);
+      for (let k = 0; k < cap - 1; k++) idx.set([k * 2, k * 2 + 1, k * 2 + 3, k * 2, k * 2 + 3, k * 2 + 2], k * 6);
+      g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+      g.setIndex(new THREE.BufferAttribute(idx, 1));
+    }
+    const pos = this.pos, hw = 0.7, yy = 0.32;
+    for (let k = 0; k < n; k++) {
+      const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1);
       let dx = P[b * 2] - P[a * 2], dy = P[b * 2 + 1] - P[a * 2 + 1];
       const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
-      const x = P[i * 2], z = P[i * 2 + 1];
-      pos.set([x - dy * hw, y, -(z + dx * hw), x + dy * hw, y, -(z - dx * hw)], i * 6);
-      if (i < n - 1) { const k = i * 2; idx.push(k, k + 1, k + 3, k, k + 3, k + 2); }
+      const px = P[k * 2], pz = P[k * 2 + 1], o = k * 6;
+      pos[o] = px - dy * hw; pos[o + 1] = yy; pos[o + 2] = -(pz + dx * hw);
+      pos[o + 3] = px + dy * hw; pos[o + 4] = yy; pos[o + 5] = -(pz - dx * hw);
     }
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setIndex(idx);
-    g.setDrawRange(0, Infinity);
+    const attr = g.getAttribute('position') as THREE.BufferAttribute;
+    attr.clearUpdateRanges(); attr.addUpdateRange(0, n * 6); attr.needsUpdate = true;
+    g.setDrawRange(0, (n - 1) * 6);
     this.mesh.visible = true;
-    (this.mesh.material as THREE.Material).side = THREE.DoubleSide;
   }
 }

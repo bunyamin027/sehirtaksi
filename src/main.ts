@@ -203,7 +203,7 @@ const ui = new MissionUi({
 ui.noAds = () => saveData.noAds;
 missions = new Missions(car, router, manifest.pois, saveData, ui, beacon, gps);
 missions.onEvent = ev => {
-  if (ev === 'offer') sound.offer(); else if (ev === 'pickup') { sound.ding(); buzz(ImpactStyle.Light); } else if (ev === 'paid') { sound.cash(); buzz(ImpactStyle.Medium); }
+  if (ev === 'offer') sound.offer(); else if (ev === 'pickup') { sound.ding(); buzz(ImpactStyle.Light); } else if (ev === 'paid') { sound.cash(); buzz(ImpactStyle.Medium); } else if (ev === 'reroute') { sound.reroute(); buzz(ImpactStyle.Light); }
 };
 missions.fareMul = j => (j.type === 'vip' && CARS.find(c => c.id === saveData.car)?.perk === 'vip' ? 1.2 : 1) * (navOff ? 1.3 : 1);
 // sokak adı: en yakın grafik kenarının adı
@@ -556,6 +556,7 @@ renderer.setAnimationLoop(() => {
   if (cockpit.visible) steerWheel.rotation.z = -car.steer * 5; // direksiyon simidi teker açısının ~5 katı döner
   for (const w of wheels) w.children[0].rotation.x += car.speed * dt / 0.36;
 
+  gps.update(taxi.position.x, -taxi.position.z); // rota çizgisi her karede aracın çizilen konumundan
   updateCamera(dt);
   sky.update(dt);
   tiles.setNight(sky.night);
