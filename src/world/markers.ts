@@ -125,7 +125,7 @@ export class GpsLine {
         const d = Math.hypot(ax + dx * t - start.x, ay + dy * t - start.y);
         if (d < best) { best = d; bi = i; bt = t; }
       }
-      let need = 6, i = bi, t = bt;
+      let need = 2.6, i = bi, t = bt; // aracın burnu kadar ileriden başla
       while (i < pts.length / 2 - 1) {
         const dx = pts[i * 2 + 2] - pts[i * 2], dy = pts[i * 2 + 3] - pts[i * 2 + 1], L = Math.hypot(dx, dy);
         const rest = L * (1 - t);

@@ -249,7 +249,7 @@ const garage = new Garage(saveData, {
   restore: async () => { const owned = await store.restore(); for (const id of owned) await grant(id); ui.toast(owned.length ? 'Satın alımlar geri yüklendi' : 'Geri yüklenecek satın alım yok'); },
   ad: rewarded,
   toast: t => ui.toast(t),
-  onOpenChange: open => { paused = open; missions.paused = open; snapCam = true; if (open) camMode = 'garage'; else camMode = 'chase'; },
+  onOpenChange: open => { paused = open; missions.paused = open; snapCam = true; if (open) camMode = 'garage'; else camMode = 'chase'; setCockpit(false); },
 });
 document.getElementById('gBtn')!.addEventListener('click', () => garage.toggle());
 
@@ -382,8 +382,17 @@ addEventListener('keydown', e => {
 });
 
 // ---------------------------------------------------------------- kamera
-let camMode: 'chase' | 'top' | 'garage' = 'chase';
-input.onCamera = () => { if (camMode === 'garage') return; camMode = camMode === 'chase' ? 'top' : 'chase'; camera.up.set(0, 1, 0); snapCam = true; };
+let camMode: 'chase' | 'cockpit' | 'top' | 'garage' = 'chase';
+// kokpit: gövde gizlenir, önde basit bir gösterge paneli görünür
+const dash = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.16, 0.5), new THREE.MeshStandardMaterial({ color: '#1c1d21', roughness: 0.8 }));
+dash.visible = false;
+const setCockpit = (on: boolean) => {
+  const body = taxi.userData.body as THREE.Object3D; body.visible = !on;
+  for (const w of taxi.userData.wheels as THREE.Object3D[]) w.visible = !on;
+  if (dash.parent !== taxi) taxi.add(dash);
+  dash.position.set(0, 0.93, 0.7); dash.visible = on;
+};
+input.onCamera = () => { if (camMode === 'garage') return; camMode = camMode === 'chase' ? 'cockpit' : camMode === 'cockpit' ? 'top' : 'chase'; setCockpit(camMode === 'cockpit'); camera.up.set(0, 1, 0); snapCam = true; };
 let snapCam = true;
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
 
@@ -400,6 +409,11 @@ function updateCamera(dt: number) {
     const sx = Math.sin(camH), sz = Math.cos(camH);
     tmp.set(cp.x - fx * back, cp.y + 3.1 + car.kmh * 0.008, cp.z - fz * back);
     tmp2.set(cp.x + fx * 7 - sx * side, cp.y + 1.3, cp.z + fz * 7 - sz * side);
+  } else if (camMode === 'cockpit') {
+    // sürücü koltuğu (sol), göz yüksekliği; yön araca katı bağlı
+    const hx = Math.cos(rH), hz = -Math.sin(rH), sx = Math.sin(rH), sz = Math.cos(rH);
+    tmp.set(cp.x + hx * 0.1 - sx * 0.38, cp.y + 1.08, cp.z + hz * 0.1 - sz * 0.38);
+    tmp2.set(tmp.x + hx * 20, cp.y + 0.6, tmp.z + hz * 20);
   } else if (camMode === 'garage') {
     // aracın etrafında yavaşça dön; araç ekranın solunda kalsın (panel sağda)
     const a = performance.now() / 4000;
@@ -411,7 +425,7 @@ function updateCamera(dt: number) {
     tmp.set(cp.x - fx * 15, 150, cp.z - fz * 15);
     tmp2.set(cp.x + fx * 10, 0, cp.z + fz * 10);
   }
-  const k = snapCam || camMode === 'chase' ? 1 : 1 - Math.exp(-dt * (camMode === 'top' ? 3 : 6));
+  const k = snapCam || camMode === 'chase' || camMode === 'cockpit' ? 1 : 1 - Math.exp(-dt * (camMode === 'top' ? 3 : 6));
   camPos.lerp(tmp, k); camLook.lerp(tmp2, k);
   // kamera binanın içine girmesin: araca doğru yaklaştır
   if (camMode === 'chase') {
@@ -422,7 +436,7 @@ function updateCamera(dt: number) {
   if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake * 0.5; camera.position.y += (Math.random() - 0.5) * shake * 0.3; shake = Math.max(0, shake - dt * 2.5); }
   camera.lookAt(camLook);
   // hız hissi: görüş açısı hızla genişler
-  const fov = camMode === 'chase' ? 58 + Math.min(14, car.kmh * 0.12) : 55;
+  const fov = camMode === 'chase' ? 58 + Math.min(14, car.kmh * 0.12) : camMode === 'cockpit' ? 70 + Math.min(8, car.kmh * 0.06) : 55;
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
 }
 
