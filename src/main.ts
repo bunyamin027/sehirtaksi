@@ -103,7 +103,7 @@ const buzz = (style: ImpactStyle) => { if (Capacitor.isNativePlatform()) Haptics
 // ---------------------------------------------------------------- araç
 const car = new Car();
 const carAlt = () => (Number.isNaN(car.alt) ? heightAt(car.x, car.y) + car.z : car.alt);
-if (import.meta.env.DEV) (window as unknown as { __car: Car }).__car = car; // geliştirme: konsoldan inceleme
+if (import.meta.env.DEV) Object.assign(window, { __car: car, __scene: scene }); // geliştirme: konsoldan inceleme
 await initStorage();
 const saveData = loadSave();
 ensureDaily(saveData);

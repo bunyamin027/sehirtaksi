@@ -46,16 +46,17 @@ export function litWindowTexture(): THREE.Texture {
 }
 
 /**
- * Cephe atlası: 4×2 hücre, her hücre bir pencere aralığı × bir kat (4,2 m × 3,1 m).
+ * Cephe atlası: 4×4 hücre, her hücre bir pencere aralığı × bir kat (4,2 m × 3,1 m).
  * 0 balkonlu apartman · 1 panjurlu apartman · 2 cam ofis · 3 Antep taşı (kemerli)
  * 4 dükkân (zemin kat) · 5 sanayi sacı · 6 müstakil ev · 7 düz taş (cami/kamu)
+ * 8 gecekondu · 9 site apartmanı · 10 hastane · 11 AVM · 12 okul · 13 cumbalı apartman · 14 Fransız balkonlu · 15 briket gecekondu
  * Doku açık tonlu: binanın rengi köşe rengiyle gelir. lit: gece yanan pencere maskesi.
  */
 export function facadeAtlas(): { map: THREE.Texture; lit: THREE.Texture } {
-  const S = 256, mk = () => { const c = document.createElement('canvas'); c.width = S * 4; c.height = S * 2; return c; };
+  const S = 256, mk = () => { const c = document.createElement('canvas'); c.width = S * 4; c.height = S * 4; return c; };
   const cm = mk(), cl = mk(), g = cm.getContext('2d')!, l = cl.getContext('2d')!;
-  l.fillStyle = '#000'; l.fillRect(0, 0, S * 4, S * 2);
-  const cell = (i: number) => [(i % 4) * S, (i < 4 ? 1 : 0) * S] as const; // satır 0 tuvalin altında (flipY)
+  l.fillStyle = '#000'; l.fillRect(0, 0, S * 4, S * 4);
+  const cell = (i: number) => [(i % 4) * S, (3 - Math.floor(i / 4)) * S] as const; // satır 0 tuvalin altında (flipY)
   const glass = (x: number, y: number, w: number, h: number, a = '#5f7385', b = '#33404c') => {
     const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, a); gr.addColorStop(1, b);
     g.fillStyle = gr; g.fillRect(x, y, w, h);
@@ -127,6 +128,70 @@ export function facadeAtlas(): { map: THREE.Texture; lit: THREE.Texture } {
   noise(x, y, 120, 0.06);
   g.fillStyle = '#34414c'; g.beginPath(); g.moveTo(x + 106, y + 200); g.lineTo(x + 106, y + 100); g.arc(x + 128, y + 100, 22, Math.PI, 0); g.lineTo(x + 150, y + 200); g.fill();
   l.fillStyle = '#fff'; l.fillRect(x + 106, y + 90, 44, 110);
+
+  const grill = (x: number, y: number, w: number, h: number) => {
+    g.fillStyle = '#3a3a3a'; for (let k = 1; k < 5; k++) g.fillRect(x + (w * k) / 5 - 1, y, 2.5, h);
+    g.fillRect(x, y + h / 2 - 1, w, 2.5);
+  };
+
+  // 8 gecekondu: sıvası dökük, demir parmaklıklı küçük pencere
+  [x, y] = cell(8); g.fillStyle = '#fff'; g.fillRect(x, y, S, S); noise(x, y, 260, 0.09);
+  for (let k = 0; k < 6; k++) { g.fillStyle = 'rgba(150,140,125,.35)'; g.fillRect(x + Math.random() * 200, y + 120 + Math.random() * 120, 30 + Math.random() * 40, 14 + Math.random() * 20); }
+  g.fillStyle = '#dcd6cc'; g.fillRect(x + 86, y + 76, 92, 92);
+  glass(x + 94, y + 84, 76, 76, '#5d6c76', '#2f3a42'); lit(x + 94, y + 84, 76, 76); grill(x + 94, y + 84, 76, 76);
+  g.fillStyle = '#a09888'; g.fillRect(x, y + 246, S, 10);
+
+  // 9 site apartmanı: renkli panel bantları, geniş pencere, cam balkon
+  [x, y] = cell(9); g.fillStyle = '#fff'; g.fillRect(x, y, S, S);
+  g.fillStyle = '#c9cdd2'; g.fillRect(x, y + 214, S, 42);
+  glass(x + 18, y + 40, 140, 150, '#6f8798', '#3a4a56'); lit(x + 18, y + 40, 140, 150);
+  g.fillStyle = 'rgba(190,215,230,.55)'; g.fillRect(x + 10, y + 150, 160, 56); g.fillStyle = '#8c949b'; g.fillRect(x + 10, y + 148, 160, 4);
+  g.fillStyle = '#d0d0d0'; g.fillRect(x + 184, y + 0, 72, 214);   // renk paneli (köşe rengiyle tonlanır)
+  glass(x + 196, y + 60, 46, 90); lit(x + 196, y + 60, 46, 90);
+
+  // 10 hastane: beyaz, yatay mavi pencere bandı
+  [x, y] = cell(10); g.fillStyle = '#fff'; g.fillRect(x, y, S, S);
+  glass(x, y + 70, S, 100, '#7aa7cf', '#3c6890'); lit(x, y + 70, S, 100);
+  g.fillStyle = '#e8eef3'; for (let k = 0; k < 4; k++) g.fillRect(x + k * 64, y + 70, 5, 100);
+  g.fillStyle = '#d7dde2'; g.fillRect(x, y + 236, S, 20);
+
+  // 11 AVM: büyük kompozit paneller, ince ışık bandı
+  [x, y] = cell(11); g.fillStyle = '#f3f3f3'; g.fillRect(x, y, S, S);
+  g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 2;
+  for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(x + k * 64, y); g.lineTo(x + k * 64, y + S); g.stroke(); }
+  for (let k = 0; k <= 2; k++) { g.beginPath(); g.moveTo(x, y + k * 128); g.lineTo(x + S, y + k * 128); g.stroke(); }
+  g.fillStyle = '#2b3138'; g.fillRect(x, y + 120, S, 16); l.fillStyle = '#fff'; l.fillRect(x, y + 122, S, 12);
+
+  // 12 okul: büyük pencere ızgarası, kat bandı
+  [x, y] = cell(12); g.fillStyle = '#fff'; g.fillRect(x, y, S, S);
+  for (const ox of [20, 136]) { glass(x + ox, y + 50, 100, 130, '#6a8394', '#38495a'); lit(x + ox, y + 50, 100, 130);
+    g.fillStyle = '#eeeeee'; g.fillRect(x + ox + 48, y + 50, 4, 130); g.fillRect(x + ox, y + 110, 100, 4); }
+  g.fillStyle = '#d4d4d4'; g.fillRect(x, y + 214, S, 42);
+
+  // 13 cumbalı apartman: çıkıntılı pencere, ahşap çerçeve
+  [x, y] = cell(13); g.fillStyle = '#fff'; g.fillRect(x, y, S, S);
+  g.fillStyle = '#e3e3e3'; g.fillRect(x + 50, y + 30, 156, 176);
+  g.fillStyle = 'rgba(0,0,0,.15)'; g.fillRect(x + 200, y + 34, 8, 172);
+  for (const ox of [60, 106, 152]) { glass(x + ox, y + 46, 40, 130); lit(x + ox, y + 46, 40, 130); }
+  g.fillStyle = '#7a5235'; g.fillRect(x + 56, y + 40, 144, 6); g.fillRect(x + 56, y + 176, 144, 6);
+  g.fillStyle = '#e6e6e6'; g.fillRect(x, y + 240, S, 16);
+
+  // 14 Fransız balkonlu apartman + klima
+  [x, y] = cell(14); g.fillStyle = '#fff'; g.fillRect(x, y, S, S);
+  glass(x + 40, y + 36, 70, 170); lit(x + 40, y + 36, 70, 170);
+  glass(x + 146, y + 36, 70, 170); lit(x + 146, y + 36, 70, 170);
+  g.fillStyle = '#545a60'; for (const ox of [36, 142]) { g.fillRect(x + ox, y + 150, 78, 4); for (let k = 0; k < 7; k++) g.fillRect(x + ox + k * 12.5, y + 150, 2, 56); }
+  g.fillStyle = '#a3a9ae'; g.fillRect(x + 118, y + 172, 22, 18);
+  g.fillStyle = '#e4e4e4'; g.fillRect(x, y + 238, S, 18);
+
+  // 15 briket gecekondu: sıvasız briket, küçük pencere
+  [x, y] = cell(15); g.fillStyle = '#e6e2da'; g.fillRect(x, y, S, S);
+  g.strokeStyle = 'rgba(90,85,75,.35)'; g.lineWidth = 2;
+  for (let r = 0; r < 13; r++) { g.beginPath(); g.moveTo(x, y + r * 20); g.lineTo(x + S, y + r * 20); g.stroke();
+    for (let k = 0; k < 7; k++) { const bx = x + ((k * 40 + (r % 2) * 20) % S); g.beginPath(); g.moveTo(bx, y + r * 20); g.lineTo(bx, y + r * 20 + 20); g.stroke(); } }
+  noise(x, y, 180, 0.1);
+  glass(x + 150, y + 80, 60, 60, '#56646e', '#2c363e'); lit(x + 150, y + 80, 60, 60); grill(x + 150, y + 80, 60, 60);
+  g.fillStyle = '#6c4f3a'; g.fillRect(x + 40, y + 110, 70, 146);   // kapı
 
   const tex = (c: HTMLCanvasElement, srgb: boolean) => {
     const t = new THREE.CanvasTexture(c); t.anisotropy = 4; t.generateMipmaps = true;

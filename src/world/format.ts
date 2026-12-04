@@ -12,7 +12,8 @@ export interface TileData { roads: RoadRec[]; buildings: BuildingRec[]; areas: A
 export interface GraphEdge { a: number; b: number; cls: number; ow: boolean; len: number; pts: Float32Array; z?: Float32Array }
 export interface Graph { nodes: Float32Array; edges: GraphEdge[] }
 
-export interface Poi { name: string; type: string; x: number; y: number; node: number; nodeDist: number; osm: string }
+/** sign: çatı tabelası [binaX, binaY, binaYüksekliği, genişlik, yola bakış açısı] */
+export interface Poi { name: string; type: string; x: number; y: number; node: number; nodeDist: number; osm: string; sign?: number[] }
 export interface Manifest {
   city: string; name: string; version: number; attribution: string; tileSize: number;
   center: [number, number];                                   // boylam, enlem

@@ -295,8 +295,8 @@ function facadeMaterial(map: THREE.Texture, lit: THREE.Texture) {
       .replace('#include <map_fragment>', `
         float st = floor(vSty + 0.001);
         vec2 cellO = vec2(mod(st, 4.0), floor(st / 4.0));
-        const vec2 CS = vec2(0.97 / 4.0, 0.97 / 2.0);
-        vec2 auv = (cellO + 0.015) / vec2(4.0, 2.0) + fract(vMapUv) * CS;
+        const vec2 CS = vec2(0.97 / 4.0);
+        vec2 auv = (cellO + 0.015) / 4.0 + fract(vMapUv) * CS;
         vec2 gdx = dFdx(vMapUv) * CS, gdy = dFdy(vMapUv) * CS;
         diffuseColor *= textureGrad(map, auv, gdx, gdy);`)
       .replace('#include <emissivemap_fragment>', `

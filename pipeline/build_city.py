@@ -138,6 +138,128 @@ PUBLIC = {"school", "university", "college", "hospital", "kindergarten", "public
           "transportation", "stadium", "sports_hall", "fire_station", "museum", "library", "dormitory"}
 
 
+# Ek bina türleri (oyunda ayrı cephe): 7 gecekondu, 8 hastane, 9 AVM, 10 okul/üniversite, 11 site apartmanı
+CAMPUS = {"hospital": 8, "mall": 9, "university": 10, "college": 10, "school": 10}
+
+
+def _pip(x, y, pts) -> bool:
+    inside, j = False, len(pts) - 1
+    for i in range(len(pts)):
+        xi, yi = pts[i]; xj, yj = pts[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+            inside = not inside
+        j = i
+    return inside
+
+
+def _seg_x(a, b, c, d) -> bool:
+    def o(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    return o(a, b, c) * o(a, b, d) < 0 and o(c, d, a) * o(c, d, b) < 0
+
+
+CLEAR = 2.3  # sürülebilir yol ekseninden binaya en az uzaklık (m): araç (1,85 m) rahat geçsin
+
+
+def refine_buildings(buildings, campus, tagged, districts, roads, cfg):
+    """Bina türü/yükseklik düzeltmeleri:
+    1) dar sokak: yol eksenine CLEAR'dan yakın köşeler dışarı itilir; ekseni kesen bina atılır
+    2) kampüs: hastane/AVM/okul alanındaki binalar o türe geçer
+    3) semt dokusu: küçük taban + sık yerleşim → gecekondu (1–2 kat); büyük taban → site apartmanı (yüksek)
+       cities.json "lowRise"/"highRise": mahalle adlarıyla elle zorlama"""
+    stats = defaultdict(int)
+    G = 40.0
+    sgrid = defaultdict(list)
+    for _, cls, width, _, _, pts in roads:
+        if cls > 9:
+            continue
+        for i in range(len(pts) - 1):
+            a, b = pts[i], pts[i + 1]
+            for gx in range(int(min(a[0], b[0]) // G) - 1, int(max(a[0], b[0]) // G) + 2):
+                for gy in range(int(min(a[1], b[1]) // G) - 1, int(max(a[1], b[1]) // G) + 2):
+                    sgrid[(gx, gy)].append((a, b))
+    cgrid = defaultdict(list)
+    for ck, pts in campus:
+        xs = [p[0] for p in pts]; ys = [p[1] for p in pts]
+        for gx in range(int(min(xs) // 200), int(max(xs) // 200) + 1):
+            for gy in range(int(min(ys) // 200), int(max(ys) // 200) + 1):
+                cgrid[(gx, gy)].append((ck, pts, (min(xs), min(ys), max(xs), max(ys))))
+
+    def zone_polys(key):
+        names = [n.lower() for n in cfg.get(key, [])]
+        return [list(zip(d["pts"][0::2], d["pts"][1::2])) for d in districts
+                if any(d["name"].lower().startswith(n) for n in names)]
+    low, high = zone_polys("lowRise"), zone_polys("highRise")
+
+    # yoğunluk ızgarası (150 m): bina sayısı + taban alanı ortancası
+    D = 150.0
+    cell = defaultdict(list)
+    for _, h, pts, kind in buildings:
+        cx, cy = centroid(pts)
+        cell[(int(cx // D), int(cy // D))].append(abs(poly_area(pts)))
+    med = {k: sorted(v)[len(v) // 2] for k, v in cell.items()}
+
+    out = []
+    for bid, h, pts, kind in buildings:
+        # 1) dar sokak
+        segs = sgrid.get((int(pts[0][0] // G), int(pts[0][1] // G)), [])
+        drop = False
+        n = len(pts)
+        for i in range(n):
+            for a, b in segs:
+                if _seg_x(a, b, pts[i], pts[(i + 1) % n]):
+                    drop = True; break
+            if drop:
+                break
+        if drop:
+            stats["yolu kesen bina atıldı"] += 1
+            continue
+        moved = []
+        for x, y in pts:
+            for a, b in segs:
+                dx, dy = b[0] - a[0], b[1] - a[1]
+                L2 = dx * dx + dy * dy or 1
+                t = max(0.0, min(1.0, ((x - a[0]) * dx + (y - a[1]) * dy) / L2))
+                px, py = a[0] + dx * t, a[1] + dy * t
+                d = math.hypot(x - px, y - py)
+                if 1e-3 < d < CLEAR:
+                    x, y = px + (x - px) / d * CLEAR, py + (y - py) / d * CLEAR
+            moved.append((x, y))
+        if moved != pts:
+            stats["dar sokakta itilen bina"] += 1
+            pts = moved
+            if abs(poly_area(pts)) < 8:
+                continue
+        cx, cy = centroid(pts)
+        area = abs(poly_area(pts))
+        rng = random.Random(bid ^ 0x5A17)
+        # 2) kampüs
+        ck = 0
+        for k, cp, (x0, y0, x1, y1) in cgrid.get((int(cx // 200), int(cy // 200)), ()):
+            if x0 <= cx <= x1 and y0 <= cy <= y1 and _pip(cx, cy, cp):
+                ck = k; break
+        if ck and kind not in (4, 5):
+            kind = ck
+            if bid not in tagged:
+                h = {8: rng.uniform(14, 26), 9: rng.uniform(14, 22), 10: rng.uniform(9, 16)}[ck] if area > 300 else h
+            stats[{8: "hastane", 9: "AVM", 10: "okul"}[ck]] += 1
+        elif kind in (0, 1) and bid not in tagged:
+            # 3) semt dokusu
+            m = med.get((int(cx // D), int(cy // D)), 200)
+            dense = len(cell.get((int(cx // D), int(cy // D)), ())) >= 35
+            named_low = any(_pip(cx, cy, z) for z in low)
+            is_low = named_low or (m < 70 and dense and area < 140)
+            is_high = not is_low and (any(_pip(cx, cy, z) for z in high) or m >= 320)
+            if is_low and area < 400:
+                kind = 7; h = rng.choice([1, 1, 1, 2, 2]) * 2.9
+                stats["gecekondu (semt)" if named_low else "gecekondu (yoğunluk)"] += 1
+            elif is_high and area >= 180:
+                kind = 11; h = rng.randint(7, 14) * 3.0
+                stats["site apartmanı"] += 1
+        out.append((bid, h, pts, kind))
+    return out, dict(stats)
+
+
 def building_kind(tags: dict, h: float, x: float, y: float) -> int:
     b = tags.get("building", "yes")
     if b in RELIGIOUS or tags.get("amenity") == "place_of_worship":
@@ -206,6 +328,8 @@ def collect(pbf: Path, proj: Proj):
     trams = []      # tramvay hatları [(x,y)]
     way_names = {}  # yol id → sokak adı
     bridges = {}    # yol id → köprü katmanı (1..3)
+    campus = []     # (tür, [(x,y)]) hastane/AVM/okul alanları: içindeki binalar o türden
+    tagged = set()  # yüksekliği OSM'de yazan binalar (tahminle değiştirilmez)
     fp = osmium.FileProcessor(str(pbf)).with_areas()
 
     def add_poi(name, typ, x, y, osm):
@@ -300,19 +424,24 @@ def collect(pbf: Path, proj: Proj):
                         continue
                     if a >= 8:
                         h = estimate_height(o.orig_id(), tags, a)
+                        if tags.get("height") or tags.get("building:levels"):
+                            tagged.add(o.orig_id())
                         cx, cy = centroid(pts)
                         buildings.append((o.orig_id(), h, pts, building_kind(tags, h, cx, cy)))
                 else:
                     for (k, v), kind in AREA_KINDS.items():
                         if tags.get(k) == v:
                             areas.append((kind, pts)); break
+                ck = CAMPUS.get(tags.get("amenity")) or CAMPUS.get(tags.get("shop"))
+                if ck:
+                    campus.append((ck, pts))
                 if "name" in tags:
                     t = poi_type(tags)
                     if t:
                         cx, cy = centroid(pts)
                         add_poi(tags["name"], t, cx, cy, osm)
                 break  # POI için ilk dış halka yeter; çoklu halkalı alan nadir
-    return roads, buildings, areas, list(pois.values()), places, trams, fuel, way_names, bridges
+    return roads, buildings, areas, list(pois.values()), places, trams, fuel, way_names, bridges, campus, tagged
 
 
 # ---------------------------------------------------------------- köprüler / yükseklik
@@ -569,10 +698,12 @@ def main(city: str, cfg: dict | None = None) -> None:
 
     proj = Proj(*cfg["center"])
     log("OSM okunuyor…")
-    roads, buildings, areas, pois, places, trams, fuel, way_names, bridges = collect(filt, proj)
+    roads, buildings, areas, pois, places, trams, fuel, way_names, bridges, campus, tagged = collect(filt, proj)
     zmap = road_heights(roads, bridges)
     log(f"köprülü geçit: {sum(1 for w in bridges if w in zmap)} köprü yükseltildi")
     districts = load_districts(cfg, proj)
+    buildings, stats = refine_buildings(buildings, campus, tagged, districts, roads, cfg)
+    log("bina dokusu: " + "  ".join(f"{k}: {v}" for k, v in stats.items()))
     log(f"benzinlik: {len(fuel)}  mahalle/semt: {len(places)}  ilçe: {len(districts)}  tramvay: {len(trams)} hat")
     log(f"yol: {len(roads)}  bina: {len(buildings)}  alan: {len(areas)}  POI: {len(pois)}")
 
@@ -624,6 +755,32 @@ def main(city: str, cfg: dict | None = None) -> None:
     for p in pois:
         p["name"] = cfg.get("nameFixes", {}).get(p["name"], p["name"])
     pois.sort(key=lambda p: (POI_PRIORITY.index(p["type"]), p["name"]))
+    # büyük yapılara çatı tabelası: AVM, hastane, üniversite → binası (yükseklik, konum) ve yola bakan yön
+    SIGN = {"avm": 9, "hastane": 8, "universite": 10}
+    bgrid = defaultdict(list)
+    for _, h, pts, kind in buildings:
+        if kind in (8, 9, 10):
+            cx, cy = centroid(pts)
+            bgrid[(int(cx // 100), int(cy // 100))].append((h, abs(poly_area(pts)), cx, cy, kind, pts))
+    for p in pois:
+        k = SIGN.get(p["type"])
+        if not k:
+            continue
+        best = None
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for h, a, cx, cy, kind, pts in bgrid.get((int(p["x"] // 100) + dx, int(p["y"] // 100) + dy), ()):
+                    if kind != k or math.dist((cx, cy), (p["x"], p["y"])) > 150:
+                        continue
+                    score = a + (1e6 if _pip(p["x"], p["y"], pts) else 0)
+                    if best is None or score > best[0]:
+                        best = (score, h, a, cx, cy)
+        if best and p["node"] >= 0:
+            _, h, a, cx, cy = best
+            nx_, ny_ = g_nodes[p["node"]]
+            p["sign"] = [round(cx, 1), round(cy, 1), round(h, 1), round(min(30.0, max(10.0, math.sqrt(a) * 0.7)), 1),
+                         round(math.atan2(ny_ - cy, nx_ - cx), 3)]
+    log(f"çatı tabelası: {sum(1 for p in pois if 'sign' in p)}")
 
     # karolara dağıt
     tiles = defaultdict(lambda: {"roads": [], "buildings": [], "areas": []})

@@ -22,7 +22,18 @@
       "Forum",
       "Havaliman"
     ],
-    "bundled": true
+    "bundled": true,
+    "lowRise": [
+      "Hoşgör",
+      "Yukarıbayır",
+      "Cumhuriyet",
+      "Düztepe"
+    ],
+    "highRise": [
+      "Akkent",
+      "Karataş",
+      "İbrahimli"
+    ]
   },
   "istanbul": {
     "name": "İstanbul",

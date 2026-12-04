@@ -12,6 +12,50 @@ const lead = new THREE.MeshStandardMaterial({ color: '#8d9aa3', roughness: 0.45,
 const castleWall = new THREE.MeshStandardMaterial({ color: '#c2a777', roughness: 0.95 });
 const mound = new THREE.MeshStandardMaterial({ color: '#b59a6c', roughness: 1 });
 
+// Çatı tabelası: AVM, hastane, üniversite. Yola bakan iki yüzlü pano, iki ayak.
+const SIGN_STYLE: Record<string, { bg: string; fg: string; prefix: string }> = {
+  avm: { bg: '#1f2a36', fg: '#ffffff', prefix: '' },
+  hastane: { bg: '#ffffff', fg: '#d0262f', prefix: 'H  ' },
+  universite: { bg: '#1d3f7a', fg: '#ffffff', prefix: '' },
+};
+const signTex = new Map<string, THREE.Texture>();
+function signTexture(text: string, bg: string, fg: string) {
+  const k = text + bg;
+  let t = signTex.get(k);
+  if (!t) {
+    const w = 1024, h = 160, size = Math.min(110, Math.floor((w * 1.7) / Math.max(6, text.length)));
+    t = textTexture(text, w, h, bg, fg, size); t.userData.aspect = w / h; signTex.set(k, t);
+  }
+  return t;
+}
+const legMat = new THREE.MeshStandardMaterial({ color: '#6b7075', metalness: 0.4, roughness: 0.5 });
+function roofSign(p: Poi) {
+  const [bx, by, h, w, ang] = p.sign!;
+  const st = SIGN_STYLE[p.type] ?? SIGN_STYLE.avm;
+  const tex = signTexture((st.prefix + p.name).toLocaleUpperCase('tr'), st.bg, st.fg);
+  const bh = w / 6.4, face = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+  const side = new THREE.MeshStandardMaterial({ color: st.bg });
+  const g = new THREE.Group();
+  const board = new THREE.Mesh(new THREE.BoxGeometry(w, bh, 0.35), [side, side, side, side, face, face]);
+  board.position.y = 1.6 + bh / 2; g.add(board);
+  for (const sx of [-0.35, 0.35]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.7, 0.25), legMat); l.position.set(sx * w, 0.85, 0); g.add(l); }
+  g.position.set(bx, heightAt(bx, by) + h, -by);
+  g.rotation.y = ang + Math.PI / 2; // pano +z yüzü yol yönüne bakar
+  return g;
+}
+const parkGreen = new THREE.MeshStandardMaterial({ color: '#2f6b3a' });
+function parkSign(p: Poi) {
+  const tex = signTexture(p.name, '#2f6b3a', '#ffffff');
+  const w = Math.min(7, 2 + p.name.length * 0.22), bh = w / 6.4 * 1.4;
+  const g = new THREE.Group(), face = new THREE.MeshBasicMaterial({ map: tex });
+  const board = new THREE.Mesh(new THREE.BoxGeometry(w, bh, 0.12), [parkGreen, parkGreen, parkGreen, parkGreen, face, face]);
+  board.position.y = 1.5 + bh / 2; g.add(board);
+  for (const sx of [-0.45, 0.45]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.6, 0.12), legMat); l.position.set(sx * w, 0.8, 0); g.add(l); }
+  g.position.set(p.x, heightAt(p.x, p.y), -p.y);
+  g.rotation.y = (p.x * 7 + p.y * 3) % Math.PI;
+  return g;
+}
+
 let mosqueGeo: THREE.BufferGeometry | null = null;
 function getMosqueGeo() {
   if (mosqueGeo) return mosqueGeo;
@@ -91,6 +135,10 @@ export function landmarksFor(pois: Poi[]): LandmarkSet {
       set.circles.push({ x: p.x, y: p.y, r: 22 });
       set.dropRadius.push({ x: p.x, y: p.y, r: 30 });
     }
+  }
+  for (const p of pois) {
+    if (p.sign) set.objects.push(roofSign(p));
+    else if (p.type === 'park' && /park|bahçe/i.test(p.name)) set.objects.push(parkSign(p));
   }
   for (const o of set.objects) o.traverse(m => { if ((m as THREE.Mesh).isMesh) { m.castShadow = true; m.receiveShadow = true; } });
   return set;

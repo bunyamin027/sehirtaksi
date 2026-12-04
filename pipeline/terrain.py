@@ -31,6 +31,18 @@ def _filter(a: np.ndarray, k: int, fn) -> np.ndarray:
     return fn(win, axis=(2, 3))
 
 
+def _fill_nearest(a: np.ndarray) -> np.ndarray:
+    """NaN hücreleri satır, sonra sütun boyunca en yakın dolu değerle doldurur (uçurum olmasın)."""
+    def ffill(m):
+        idx = np.where(~np.isnan(m), np.arange(m.shape[1]), 0)
+        np.maximum.accumulate(idx, axis=1, out=idx)
+        return m[np.arange(m.shape[0])[:, None], idx]
+    for _ in range(2):
+        a = ffill(a); a = ffill(a[:, ::-1])[:, ::-1]
+        a = ffill(a.T).T; a = ffill(a.T[:, ::-1])[:, ::-1].T
+    return np.nan_to_num(a, nan=0.0)
+
+
 def build_height(proj, bounds: dict):
     """(veri, (min, maks, taban)) ya da DEM karosu eksikse None."""
     import tifffile
@@ -41,16 +53,20 @@ def build_height(proj, bounds: dict):
     need = [(la, lo) for la in range(math.floor(lat_a), math.floor(lat_b) + 1)
             for lo in range(math.floor(lon_a), math.floor(lon_b) + 1)]
     missing = [_tile_name(*t) for t in need if not (DEM_DIR / _tile_name(*t)).exists()]
-    if missing:
-        return None
+    if len(missing) == len(need):
+        return None   # hiç DEM yok: düz zemin
 
     # gereken karoları tek bir mozaikte birleştir (satır 0 = kuzey)
     la0, la1 = min(t[0] for t in need), max(t[0] for t in need)
     lo0, lo1 = min(t[1] for t in need), max(t[1] for t in need)
     rows = []
     for la in range(la1, la0 - 1, -1):
-        rows.append(np.concatenate([tifffile.imread(DEM_DIR / _tile_name(la, lo)) for lo in range(lo0, lo1 + 1)], axis=1))
+        # eksik karo (deniz ya da yayımlanmamış sınır bölgesi): boş bırak, sonra en yakın kara değeriyle doldur
+        rows.append(np.concatenate([tifffile.imread(DEM_DIR / _tile_name(la, lo)) if (DEM_DIR / _tile_name(la, lo)).exists()
+                                    else np.full((3600, 3600), np.nan, np.float32) for lo in range(lo0, lo1 + 1)], axis=1))
     mosaic = np.concatenate(rows, axis=0).astype(np.float32)
+    if np.isnan(mosaic).any():
+        mosaic = _fill_nearest(mosaic)
     H, W = mosaic.shape
     n_lat, n_lon = la1 - la0 + 1, lo1 - lo0 + 1
 

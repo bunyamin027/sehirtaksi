@@ -22,10 +22,11 @@ export interface TileResult {
 }
 
 const ROOF_COLORS = ['#d9d4cc', '#cfc8bb', '#d4cbbb', '#c9c2b6'];
-const AREA_COLORS = ['#93b060', '#6f9148', '#5d93c2', '#86b066', '#a9a68c', '#a3a3a3'];
+const AREA_COLORS = ['#7fb04f', '#6f9148', '#5d93c2', '#86b066', '#a9a68c', '#a3a3a3'];
 const hex = (h: string) => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255].map(c => Math.pow(c, 2.2));
 const P = (...c: string[]) => c.map(hex);
-// bina türüne göre renkler (0 apartman, 1 ev, 2 ticari, 3 sanayi, 4 eski taş, 5 ibadet, 6 kamu)
+// bina türüne göre renkler (0 apartman, 1 ev, 2 ticari, 3 sanayi, 4 eski taş, 5 ibadet, 6 kamu,
+// 7 gecekondu, 8 hastane, 9 AVM, 10 okul, 11 site apartmanı)
 const PALETTES = [
   P('#efe6d2', '#e8d9bb', '#f3eee4', '#e6cfa8', '#f0dcc8', '#dfe3e0', '#ecd2b8', '#e9e1c7', '#f2e2c4', '#d9c9ae', '#f0d0b8', '#e3e8ea', '#f2e6b8', '#d8dccf', '#f0c9a8'),
   P('#f4ead8', '#efe0c4', '#e6d3b5', '#f2e6dc', '#ead8b0', '#f0d8c8'),
@@ -34,14 +35,20 @@ const PALETTES = [
   P('#e3d3b0', '#dccaa4', '#e8dbbf', '#d8c49c'),
   P('#ece4d2', '#e6dcc6'),
   P('#e6dccb', '#d9d2c6', '#e0d6c0'),
+  P('#f2d7d5', '#d6e6f2', '#e3eccb', '#f6e7b0', '#efe9e1', '#e6cfb0', '#cfe3d8', '#f0c8b0', '#e2d6ef', '#bdb6aa', '#c9c2b5', '#f4f0e6'),
+  P('#f4f6f8', '#eef2f5', '#f2f2ee'),
+  P('#e9e3da', '#d9dee4', '#efe6d8', '#e4e8ec'),
+  P('#e7b08c', '#e8c27a', '#d9a38a', '#f0d6b0', '#e9c9a6'),
+  P('#f3efe8', '#e8e2d8', '#dfe4e8', '#f1e6d6', '#e9dccb', '#dde3dd', '#f0e0d0'),
 ];
 const GLASS = P('#cfe0ec', '#d6dde4', '#c4d6dc', '#e0e4e8', '#c9d8d0');
 const SHOP_RGB = P('#c8382c', '#2f6db5', '#2e8b57', '#e0a02a', '#7a4ea3', '#d9d9d9', '#e86f2d', '#1f8a8a');
+const TIN_RGB = P('#8a8f94', '#9a5a3a', '#7d8a8f', '#a86c45');
 const TILE_RGB = P('#b5553b', '#a84c34', '#c0643f', '#9e4a36');
 // Yol sınıfına göre asfalt tonu: otoyol koyu, ara sokak açık, servis yolu beton
 const ROAD_RGB = ['#3f4247', '#43464b', '#4a4d52', '#505357', '#56595d', '#5d6064', '#62656a', '#6d6f72', '#77786f', '#4a4d52'].map(hex);
 const WHITE = hex('#f1f1ea'), YELLOW = hex('#f2c230'), STEEL = hex('#b9bec4');
-const GROUND = hex('#cdbb96');
+const GROUND = hex('#cdbb96'), HEDGE = hex('#3f6f35');
 const CONCRETE = hex('#bdb8ae'), CONCRETE_DARK = hex('#8e8a82');
 const SIDEWALK = hex('#b8b2a6'), BALLAST = hex('#6e6458'), SLEEPER = hex('#4a3b2c');
 const ROOF_RGB = ROOF_COLORS.map(hex), AREA_RGB = AREA_COLORS.map(hex);
@@ -272,6 +279,13 @@ function build(req: TileRequest, d: TileData): TileResult {
   for (const a of d.areas) {
     const ap = terr ? densifyRing(a.pts, 12) : a.pts;
     flatPoly(areas, ap, (terr ? 0.12 : 0.02) + (a.k === 2 ? 0.005 : 0), AREA_RGB[a.k] ?? AREA_RGB[0], terr);
+    // park: çevresinde alçak çit (bodur çalı), park alanı uzaktan seçilsin
+    if (a.k === 0 && Math.abs(polyArea(a.pts)) > 400) {
+      const ring = new Float32Array(ap.length + 2); ring.set(ap); ring[ap.length] = ap[0]; ring[ap.length + 1] = ap[1];
+      const gh = (i: number) => H(ring[i * 2], ring[i * 2 + 1]);
+      skirt(areas, ring, 0.01, i => gh(i), i => gh(i) + 0.75, HEDGE);
+      skirt(areas, ring, -0.01, i => gh(i), i => gh(i) + 0.75, HEDGE);
+    }
   }
 
   // Yollar (büyük sınıf en son ki üstte görünsün)
@@ -386,14 +400,21 @@ function build(req: TileRequest, d: TileData): TileResult {
     const pal = PALETTES[kind] ?? PALETTES[0];
     let wall = pal[Math.floor(br() * pal.length)];
     // cephe stili (textures.ts facadeAtlas)
+    const APT = [0, 1, 13, 14];
     let style = kind === 1 ? 6 : kind === 3 ? 5 : kind === 4 ? 3 : kind === 5 ? 7 : kind === 6 ? (br() < 0.5 ? 7 : 1)
-      : kind === 2 ? (h > 14 || br() < 0.35 ? 2 : 1) : (br() < 0.5 ? 0 : 1);
+      : kind === 2 ? (h > 14 || br() < 0.35 ? 2 : APT[Math.floor(br() * 4)])
+      : kind === 7 ? (br() < 0.3 ? 15 : 8) : kind === 8 ? 10 : kind === 9 ? (br() < 0.5 ? 11 : 2) : kind === 10 ? 12
+      : kind === 11 ? (br() < 0.75 ? 9 : 14) : APT[Math.floor(br() * 4)];
+    // briket gecekondu sıvasız: gri-bej
+    if (style === 15) wall = hex(br() < 0.5 ? '#d9d4ca' : '#cfc8bb');
     if (kind === 0 && h > 28 && br() < 0.3) style = 2;
     if (style === 2) wall = GLASS[Math.floor(br() * GLASS.length)];
     const seed = br() * 0.9, sty = style + seed;
     // ana caddeye bakan apartman/ticari binanın zemin katı dükkân
-    const shop = (kind === 0 || kind === 2) && h > 5 && onRoad(cx, cy, Math.sqrt(area) * 0.5 + 9);
+    const shop = (kind === 0 || kind === 2 || kind === 11) && h > 5 && onRoad(cx, cy, Math.sqrt(area) * 0.5 + 9);
     const shopRgb = SHOP_RGB[Math.floor(br() * SHOP_RGB.length)];
+    // apartmanlarda zemin kat koyu taban (iki renkli cephe)
+    const plinth = (kind === 0 || kind === 11) && h > 7 && br() < 0.6 ? wall.map(c => c * (0.55 + br() * 0.2)) : null;
     let u = 0;
     const quad = (ax: number, ay: number, bx: number, by: number, nx: number, nz: number, y0: number, y1: number, u0: number, u1: number, rgb: number[], st: number) => {
       const vi = walls.n;
@@ -412,16 +433,19 @@ function build(req: TileRequest, d: TileData): TileResult {
       // pencere aralığı duvara tam otursun: kenar boyunca tam sayıda hücre
       const cells = Math.max(1, Math.round(L / 4.2)), u0 = u, u1 = u + cells;
       if (shop) { quad(ax, ay, bx, by, nx, nz, foot, 3.1, u0, u1, shopRgb, 4 + seed); quad(ax, ay, bx, by, nx, nz, 3.1, h, u0, u1, wall, sty); }
+      else if (plinth) { quad(ax, ay, bx, by, nx, nz, foot, 3.1, u0, u1, plinth, sty); quad(ax, ay, bx, by, nx, nz, 3.1, h, u0, u1, wall, sty); }
       else quad(ax, ay, bx, by, nx, nz, foot, h, u0, u1, wall, sty);
       u = u1;
     }
     // çatı: küçük dörtgen ev/bina → kiremit beşik çatı, diğerleri düz (taş binada açık taş)
-    const gable = n === 4 && h <= 9 && (kind === 1 || (area < 220 && kind !== 3 && kind !== 5 && br() < 0.7));
-    if (gable) gableRoof(roofs, p, base + h, TILE_RGB[Math.floor(br() * TILE_RGB.length)], wall);
+    const gable = n === 4 && h <= 9 && kind < 8 && (kind === 1 || (kind === 7 ? br() < 0.35 : area < 220 && kind !== 3 && kind !== 5 && br() < 0.7));
+    // gecekondu çatısı: çoğu düz beton, bazısı paslı/gri sac
+    const gRoof = kind === 7 ? (br() < 0.5 ? TIN_RGB[Math.floor(br() * TIN_RGB.length)] : TILE_RGB[Math.floor(br() * TILE_RGB.length)]) : TILE_RGB[Math.floor(br() * TILE_RGB.length)];
+    if (gable) gableRoof(roofs, p, base + h, gRoof, wall);
     else {
       const roof = kind === 4 || kind === 5 ? hex('#e4d8bd') : ROOF_RGB[Math.floor(br() * ROOF_RGB.length)];
       flatPoly(roofs, p, base + h, roof);
-      if (h > 6 && kind !== 3) parapet(roofs, p, base + h, wall);
+      if (h > 6 && kind !== 3 && kind !== 7) parapet(roofs, p, base + h, wall);
     }
     // Çatı üstü: su deposu + güneş paneli
     if (!gable && area > 60 && h < 45) {
