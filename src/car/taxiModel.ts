@@ -1,5 +1,8 @@
 // Taksi modeli (önizlemeden). Ön = +z yönü.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { textTexture } from '../world/textures';
 import type { BodyStyle, CarDims } from '../game/catalog';
 
@@ -152,4 +155,79 @@ export function makeCar(color: string, taxi = false, d: CarDims = DEFAULT_DIMS, 
   }
   g.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return g;
+}
+
+// ---------------------------------------------------------------- gerçekçi modeller (glb)
+// Sketchfab CC-BY modelleri, pipeline/cars.mjs ile logosuz ve sadeleştirilmiş. Ön = +z.
+const glbCache = new Map<string, THREE.Object3D>();
+let carEnv: THREE.Texture | null = null;
+
+/** Oyun başında bir kez: modelleri yükle, boyaya yansıma için ortam dokusu hazırla. */
+export async function loadCarModels(renderer: THREE.WebGLRenderer, ids: string[]) {
+  const pm = new THREE.PMREMGenerator(renderer);
+  carEnv = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  await Promise.all(ids.map(id => loader.loadAsync(`${import.meta.env.BASE_URL}models/cars/${id}.glb`)
+    .then(g => { glbCache.set(id, g.scene); })
+    .catch(e => console.warn('araç modeli', id, e))));
+}
+
+const PAINT_RE = /paint|body_color|prim|sec_env/i;
+const TAIL_RE = /glass_red|lights_rear|_RR|tail/i;
+
+function makeGlbCar(src: THREE.Object3D, color: string, taxi: boolean, d: CarDims): THREE.Group {
+  const g = new THREE.Group(), bodyG = new THREE.Group();
+  g.add(bodyG); g.userData.dims = d; g.userData.body = bodyG;
+  const m = src.clone(true);
+  // boyutlandır: uzunluk = d.l, yere otur, ortala
+  const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3());
+  const k = d.l / size.z;
+  m.scale.setScalar(k);
+  const c = box.getCenter(new THREE.Vector3());
+  m.position.set(-c.x * k, -box.min.y * k, -c.z * k);
+  bodyG.add(m);
+  const paint = new THREE.MeshStandardMaterial({ color, metalness: 0.55, roughness: 0.28, envMap: carEnv, envMapIntensity: 1.1 });
+  let tail: THREE.Material | null = null;
+  const mats = new Map<THREE.Material, THREE.Material>();
+  m.traverse(o => {
+    const mesh = o as THREE.Mesh; if (!mesh.isMesh) return;
+    mesh.castShadow = true; mesh.receiveShadow = false;
+    const swap = (mt: THREE.Material) => {
+      if (PAINT_RE.test(mt.name)) return paint;
+      let n = mats.get(mt);
+      if (!n) {
+        n = mt.clone(); (n as THREE.MeshStandardMaterial).envMap = carEnv; (n as THREE.MeshStandardMaterial).envMapIntensity = 0.9;
+        if (TAIL_RE.test(mt.name) && !tail) tail = n;
+        mats.set(mt, n);
+      }
+      return n;
+    };
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material);
+  });
+  const topY = size.y * k;
+  // fren lambası: modelde bulunamazsa arkaya ince kırmızı şerit
+  if (!tail) {
+    const tm = new THREE.MeshBasicMaterial({ color: '#8a1712' });
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(d.w * 0.8, 0.06, 0.03), tm); strip.position.set(0, topY * 0.62, -d.l / 2 + 0.02); bodyG.add(strip);
+    tail = tm;
+  }
+  g.userData.tail = tail;
+  // tekerlekler modelin içinde (dönmez); arayüz için boş pivotlar
+  const wheels: THREE.Object3D[] = [];
+  for (let i = 0; i < 4; i++) { const p = new THREE.Group(); p.add(new THREE.Group()); g.add(p); wheels.push(p); }
+  g.userData.wheels = wheels;
+  if (taxi) {
+    const st = textTexture('TAKSİ', 256, 64, '#141414', '#ffd21a', 46);
+    const dark = new THREE.MeshStandardMaterial({ color: '#141414' });
+    const face = new THREE.MeshBasicMaterial({ map: st, toneMapped: false });
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.26, 0.26), [dark, dark, dark, dark, face, face]);
+    sign.position.set(0, topY + 0.11, -0.25); bodyG.add(sign);
+  }
+  return g;
+}
+
+/** Katalogdaki aracın modeli: glb yüklüyse gerçekçi model, yoksa kod içi gövde. */
+export function buildCar(color: string, taxi: boolean, d: CarDims, wrap: string, glb?: string) {
+  const src = glb ? glbCache.get(glb) : undefined;
+  return src ? makeGlbCar(src, color, taxi, d) : makeCar(color, taxi, d, wrap);
 }

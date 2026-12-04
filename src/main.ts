@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Car } from './car/physics';
 import { Input } from './car/input';
-import { makeCar } from './car/taxiModel';
+import { makeCar, buildCar, loadCarModels } from './car/taxiModel';
 import { cachedFetch, fetchBinary, parseGraph, type Graph, type Manifest } from './world/format';
 import { TileManager } from './world/TileManager';
 import { baseOf, lastCity, loadCatalog, setLastCity, stateOf } from './world/cityStore';
@@ -102,6 +102,7 @@ const car = new Car();
 await initStorage();
 const saveData = loadSave();
 ensureDaily(saveData);
+await loadCarModels(renderer, CARS.filter(c => c.glb).map(c => c.glb!));
 let taxi = makeCar('#f5c400', true);
 scene.add(taxi);
 // farlar: gece açılır
@@ -116,7 +117,7 @@ taxi.add(beam);
 function applyGarage() {
   const model = CARS.find(c => c.id === saveData.car) ?? CARS[0];
   const paint = PAINTS.find(p => p.id === saveData.paint) ?? PAINTS[0];
-  const next = makeCar(paint.hex, true, model.dims, saveData.wrap);
+  const next = buildCar(paint.hex, true, model.dims, saveData.wrap, model.glb);
   next.position.copy(taxi.position); next.rotation.copy(taxi.rotation);
   scene.remove(taxi); taxi = next; scene.add(taxi);
   headlight.position.set(0, 0.9, model.dims.l / 2); taxi.add(headlight, headlight.target, beam);

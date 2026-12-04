@@ -8,6 +8,7 @@ export interface CarModel {
   iap?: string;            // yalnız gerçek satın alma ile açılır
   level?: number;          // gereken seviye
   dims: CarDims; stats: CarStats;
+  glb?: string;            // gerçekçi model (public/models/cars/<glb>.glb)
   offroad?: boolean;       // yol dışında yavaşlamaz
   perk?: 'tough' | 'vip';  // tough: çarpma cezası toleransı ×2; vip: VIP işlerde +%20
 }
@@ -26,9 +27,9 @@ export const CARS: CarModel[] = [
     dims: { l: 4.9, w: 1.95, h: 1.05, cabL: 3.3, cabH: 0.8, style: 'van' }, stats: { speed: 0.92, accel: 0.9, brake: 1.0, steer: 0.9 } },
   { id: 'suv', name: 'SUV Taksi', desc: 'Yüksek ve güçlü: kaldırımda, toprakta yavaşlamaz; çarpmalar daha az yıldız götürür.', price: 24000, level: 5, perk: 'tough', offroad: true,
     dims: { l: 4.6, w: 1.9, h: 0.9, cabL: 2.5, cabH: 0.68, style: 'suv' }, stats: { speed: 1.05, accel: 1.1, brake: 1.05, steer: 0.95 } },
-  { id: 'elektrik', name: 'Elektrikli', desc: 'Sessiz ve hızlı kalkış.', price: 40000, level: 7,
+  { id: 'elektrik', name: 'Elektrikli', desc: 'Sessiz ve hızlı kalkış.', price: 40000, level: 7, glb: 'elektrik',
     dims: { l: 4.6, w: 1.85, h: 0.72, cabL: 2.5, cabH: 0.6, style: 'sedan' }, stats: { speed: 1.1, accel: 1.35, brake: 1.1, steer: 1.05 } },
-  { id: 'vip', name: 'VIP Siyah', desc: 'Lüks sedan. VIP işlerde %20 fazla kazanç.', price: 0, iap: 'vip_taxi', perk: 'vip',
+  { id: 'vip', name: 'VIP Siyah', desc: 'Lüks sedan. VIP işlerde %20 fazla kazanç.', price: 0, iap: 'vip_taxi', perk: 'vip', glb: 'luks',
     dims: { l: 4.9, w: 1.9, h: 0.75, cabL: 2.6, cabH: 0.6, style: 'sedan' }, stats: { speed: 1.15, accel: 1.2, brake: 1.2, steer: 1.1 } },
 ];
 
