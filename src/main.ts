@@ -102,6 +102,9 @@ const car = new Car();
 await initStorage();
 const saveData = loadSave();
 ensureDaily(saveData);
+// TEST: gerçekçi modelli araçlar denemek için ücretsiz açık. Mağaza sürümünden önce false yap.
+const TEST_UNLOCK_REAL_CARS = true;
+if (TEST_UNLOCK_REAL_CARS) for (const id of ['elektrik', 'vip']) if (!saveData.ownedCars.includes(id)) saveData.ownedCars.push(id);
 await loadCarModels(renderer, CARS.filter(c => c.glb).map(c => c.glb!));
 let taxi = makeCar('#f5c400', true);
 scene.add(taxi);
