@@ -25,7 +25,7 @@ import { initNative } from './native';
 import { Garage } from './ui/garage';
 import { Beacon, GpsLine } from './world/markers';
 import { Traffic } from './game/traffic';
-import { Sky } from './world/sky';
+import { Sky, TIME_LABEL, type TimeMode } from './world/sky';
 import { Sound } from './audio/sound';
 
 // ---------------------------------------------------------------- şehir
@@ -135,6 +135,8 @@ function applyGarage() {
 applyGarage();
 
 const sky = new Sky(scene, hemi, sun, renderer, manifest.center[1], manifest.center[0]);
+const TIME_MODES: TimeMode[] = ['random', 'day', 'dusk', 'night'];
+sky.setMode((TIME_MODES as string[]).includes(localStorage.getItem('timeMode') ?? '') ? localStorage.getItem('timeMode') as TimeMode : 'random');
 const sound = new Sound();
 const unlockAudio = () => sound.unlock();
 addEventListener('pointerdown', unlockAudio); addEventListener('keydown', unlockAudio);
@@ -180,8 +182,23 @@ addEventListener('pagehide', savePos);
 document.addEventListener('visibilitychange', () => { if (document.hidden) savePos(); });
 /** Rastgele bir mahallede, ara yol/cadde üstünde başla. */
 function randomStart() {
-  const pl = manifest.places?.length ? manifest.places : manifest.pois;
-  const p = pl[Math.floor(Math.random() * pl.length)];
+  const pl: { name: string; x: number; y: number }[] = manifest.places?.length ? manifest.places : manifest.pois;
+  // her seferinde farklı yön ve uzaklık: son 8 semt tekrar etmez, şehrin 8 diliminden son kullanılmayan seçilir,
+  // yarı yarıya şehrin dış halkası (uç semtler) tercih edilir
+  const recent: string[] = JSON.parse(localStorage.getItem('recentStarts') ?? '[]');
+  const cx = pl.reduce((a, p) => a + p.x, 0) / pl.length, cy = pl.reduce((a, p) => a + p.y, 0) / pl.length;
+  const rOf = (p: { x: number; y: number }) => Math.hypot(p.x - cx, p.y - cy);
+  const sector = (p: { x: number; y: number }) => Math.floor(((Math.atan2(p.y - cy, p.x - cx) + Math.PI) / (2 * Math.PI)) * 8) % 8;
+  const rs = pl.map(rOf).sort((a, b) => a - b), outer = rs[Math.floor(rs.length * 0.6)] ?? 0;
+  const lastSec: number[] = JSON.parse(localStorage.getItem('recentSectors') ?? '[]');
+  let cand = pl.filter(p => !recent.includes(p.name) && Math.hypot(p.x - car.x, p.y - car.y) > 2000 && !lastSec.includes(sector(p)));
+  if (Math.random() < 0.5 && cand.some(p => rOf(p) >= outer)) cand = cand.filter(p => rOf(p) >= outer);
+  if (!cand.length) cand = pl.filter(p => !recent.includes(p.name));
+  if (!cand.length) cand = pl;
+  const p = cand[Math.floor(Math.random() * cand.length)];
+  localStorage.setItem('recentStarts', JSON.stringify([p.name, ...recent].slice(0, 8)));
+  localStorage.setItem('recentSectors', JSON.stringify([sector(p), ...lastSec].slice(0, 3)));
+  ui.toast(`📍 ${p.name}`);
   placeOnRoad(p.x, p.y, 6);
   prevX = car.x; prevY = car.y; prevZ = carAlt(); prevH = rH = camH = car.heading; snapCam = true;
   tiles.update(car.x, car.y); savePos();
@@ -207,11 +224,14 @@ const ui = new MissionUi({
   double: async amount => { if (await rewarded('Ücretin 2 katı')) { missions.grantExtra(amount); ui.toast(`+₺${amount.toLocaleString('tr-TR')}`); sound.cash(); } },
   retry: async () => { if (await rewarded('Görevi tekrar dene')) missions.retry(); else missions.giveUp(); },
   giveUp: () => missions.giveUp(),
+  end: () => missions.abandon(),
 });
 ui.noAds = () => saveData.noAds;
-missions = new Missions(car, router, manifest.pois, saveData, ui, beacon, gps);
+missions = new Missions(car, router, manifest.pois, saveData, ui, beacon, gps, manifest.places ?? []);
+ui.penalty = () => missions.penalty;
+missions.isNight = () => sky.nightTariff;
 missions.onEvent = ev => {
-  if (ev === 'offer') sound.offer(); else if (ev === 'pickup') { sound.ding(); buzz(ImpactStyle.Light); } else if (ev === 'paid') { sound.cash(); buzz(ImpactStyle.Medium); } else if (ev === 'reroute') { sound.reroute(); buzz(ImpactStyle.Light); }
+  if (ev === 'offer') sound.offer(); else if (ev === 'pickup') { sound.ding(); buzz(ImpactStyle.Light); } else if (ev === 'paid') { sound.cash(); buzz(ImpactStyle.Medium); } else if (ev === 'reroute') { sound.reroute(); buzz(ImpactStyle.Light); } else if (ev === 'hotspot') sound.ding();
 };
 missions.fareMul = j => (j.type === 'vip' && CARS.find(c => c.id === saveData.car)?.perk === 'vip' ? 1.2 : 1) * (navOff ? 1.3 : 1);
 // sokak adı: en yakın grafik kenarının adı
@@ -269,6 +289,14 @@ document.getElementById('aVer')!.textContent = `Sürüm ${__APP_VERSION__} · ${
 const qBtn = document.getElementById('aQuality')!;
 qBtn.textContent = `Grafik: ${HIGH ? 'Yüksek' : 'Düşük'}`;
 qBtn.onclick = () => input.onQuality?.();
+const tBtn = document.getElementById('aTime')!;
+const tLabel = () => { tBtn.textContent = `Zaman: ${TIME_LABEL[sky.mode]}`; };
+function cycleTime() {
+  const m = TIME_MODES[(TIME_MODES.indexOf(sky.mode) + 1) % TIME_MODES.length];
+  sky.setMode(m); localStorage.setItem('timeMode', m); tLabel();
+  ui.toast(m === 'random' ? 'Zaman: her açılışta rastgele' : `Zaman: ${TIME_LABEL[m]}${m === 'night' ? ' · gece tarifesi %50 fazla' : ''}`);
+}
+tLabel(); tBtn.onclick = cycleTime;
 const sBtn = document.getElementById('aSound')!;
 const sLabel = () => { sBtn.textContent = `Ses: ${sound.muted ? 'Kapalı' : 'Açık'}`; };
 sLabel(); sBtn.onclick = () => { sound.setMuted(!sound.muted); sLabel(); };
@@ -384,10 +412,10 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (e.code === 'KeyE' || e.code === 'Enter') missions.accept();
   if (e.code === 'KeyQ') missions.decline();
-  if (e.code === 'KeyX') missions.abandon();
+  if (e.code === 'KeyX') (document.getElementById('mEnd') as HTMLButtonElement).click();
   if (e.code === 'KeyH') sound.horn();
   if (e.code === 'KeyM') sound.setMuted(!sound.muted);
-  if (e.code === 'KeyN') { sky.offsetH = (sky.offsetH + 3) % 24; (sky as unknown as { acc: number }).acc = 1; }
+  if (e.code === 'KeyN') cycleTime();
   if (e.code === 'KeyP') garage.toggle();
   if (e.code === 'Escape' && garage.isOpen) garage.close();
 });
@@ -605,7 +633,8 @@ renderer.setAnimationLoop(() => {
   if (minimapT <= 0) { const j = missions.job, active = missions.phase === 'pickup' || missions.phase === 'boarding' || missions.phase === 'dropoff';
     if (fuelNav) hud.minimap(tiles, car.x, car.y, car.heading, null, { x: fuelNav.x, y: fuelNav.y, color: '#2f80ed' });
     else hud.minimap(tiles, car.x, car.y, car.heading, active && !navOff ? missions.route?.pts : null,
-      active && j ? (missions.phase !== 'dropoff' ? { ...j.fromPt, color: JOB_INFO[j.type].color } : { ...j.toPt, color: '#f7c600' }) : null); minimapT = 1 / 10; }
+      active && j ? (missions.phase !== 'dropoff' ? { ...j.fromPt, color: JOB_INFO[j.type].color } : { ...j.toPt, color: '#f7c600' })
+        : missions.hot && !missions.inHot ? { x: missions.hot.x, y: missions.hot.y, color: '#b78cff' } : null); minimapT = 1 / 10; }
   renderer.render(scene, camera);
   hud.tick(`${tiles.tiles.size} karo · ${renderer.info.render.calls} çizim · ${quality === 'high' ? 'yüksek' : 'düşük'} (G)${car.offRoad ? ' · yol dışı' : ''}`);
 });

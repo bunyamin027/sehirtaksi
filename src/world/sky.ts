@@ -1,5 +1,5 @@
-// Gün/gece: cihazın gerçek yerel saati + şehrin enlem/boylamına göre gerçek güneş konumu.
-// (Gaziantep'te akşam 18:30'da oynuyorsan oyunda da gün batımı olur; mevsim de hesaba girer.)
+// Gün/gece: oyuncu Gündüz / Akşam / Gece seçer, seçmezse her oturumda rastgele.
+// Seçilen saatten itibaren oyun saati gerçek zamanla akar; güneş konumu şehrin enlem/boylamından hesaplanır.
 import * as THREE from 'three';
 
 const DAY = new THREE.Color('#bfd8ef'), DUSK = new THREE.Color('#e9a873'), NIGHT = new THREE.Color('#0c1324');
@@ -24,11 +24,17 @@ export function sunPosition(date: Date, lat: number, lon: number) {
   return { el, az };
 }
 
+export type TimeMode = 'random' | 'day' | 'dusk' | 'night';
+export const TIME_LABEL: Record<TimeMode, string> = { random: 'Rastgele', day: 'Gündüz', dusk: 'Akşam', night: 'Gece' };
+
 export class Sky {
   /** Yerel saat (0–24), gösterim ve günlük görevler için. */
   hour = 12;
-  /** Test için saat kaydırma (N tuşu), saat cinsinden. Normalde 0 = gerçek zaman. */
+  /** Test için saat kaydırma (N tuşu), saat cinsinden. */
   offsetH = 0;
+  mode: TimeMode = 'random';
+  /** oyun saatinin başladığı an (ms) ve gerçek başlangıç */
+  private base = Date.now(); private t0 = Date.now();
   night = 0;
   readonly sunDir = new THREE.Vector3();
   private tmp = new THREE.Color();
@@ -37,11 +43,32 @@ export class Sky {
   constructor(private scene: THREE.Scene, private hemi: THREE.HemisphereLight, private sun: THREE.DirectionalLight,
     private renderer: THREE.WebGLRenderer, private lat: number, private lon: number) {}
 
+  /** Saat dilimini kur. random: gündüz %50, akşam %20, gece %30. */
+  setMode(mode: TimeMode) {
+    this.mode = mode;
+    let m: TimeMode = mode;
+    if (m === 'random') { const r = Math.random(); m = r < 0.5 ? 'day' : r < 0.7 ? 'dusk' : 'night'; }
+    const d = new Date(); d.setMinutes(0, 0, 0);
+    const at = (h: number) => { const t = new Date(d); t.setHours(0, 0, 0, 0); return t.getTime() + h * 3600_000; };
+    if (m === 'day') this.base = at(10 + Math.random() * 5);
+    else if (m === 'night') this.base = at(22.5 + Math.random() * 3);
+    else {
+      // akşam: bugün güneşin ufkun 2° üstünde olduğu an (mevsime göre değişir)
+      let best = at(19), bd = 9;
+      for (let h = 15; h <= 21; h += 1 / 30) { const e = sunPosition(new Date(at(h)), this.lat, this.lon).el / RAD; if (Math.abs(e - 2) < bd) { bd = Math.abs(e - 2); best = at(h); } }
+      this.base = best;
+    }
+    this.t0 = Date.now(); this.offsetH = 0; this.acc = 1;
+  }
+
+  /** Gece tarifesi saatleri (22:00–06:00). */
+  get nightTariff() { return this.hour >= 22 || this.hour < 6; }
+
   update(dt: number) {
     this.acc += dt;
     if (this.acc < 0.5) return; // ışık yarım saniyede bir güncellenir, gözle fark edilmez
     this.acc = 0;
-    const now = new Date(Date.now() + this.offsetH * 3600_000);
+    const now = new Date(this.base + (Date.now() - this.t0) + this.offsetH * 3600_000);
     this.hour = now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600;
     const { el: elRad, az } = sunPosition(now, this.lat, this.lon);
     const el = Math.sin(elRad); // -1..1, eski eğrilerle aynı ölçek

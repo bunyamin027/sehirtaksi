@@ -8,15 +8,21 @@ import { levelOf, save, type SaveData } from './save';
 export type JobType = 'normal' | 'acil' | 'vip' | 'havalimani';
 export const JOB_INFO: Record<JobType, { label: string; mult: number; speed: number; color: string }> = {
   normal: { label: 'Normal', mult: 1, speed: 8.5, color: '#3ccf7a' },
-  acil: { label: 'ACİL ×2', mult: 2, speed: 11, color: '#ff5a4f' },
-  vip: { label: 'VIP ×3', mult: 3, speed: 8.5, color: '#b78cff' },
-  havalimani: { label: 'HAVALİMANI', mult: 1.5, speed: 10, color: '#4fb3ff' },
+  acil: { label: 'ACİL +%30', mult: 1.3, speed: 11, color: '#ff5a4f' },
+  vip: { label: 'VIP ×2', mult: 2, speed: 8.5, color: '#b78cff' },
+  havalimani: { label: 'HAVALİMANI', mult: 1, speed: 10, color: '#4fb3ff' },
 };
+/** Taksimetre: açılış + km başı (TL). Gece (22:00–06:00) tarifesi %50 fazla. Havalimanı ek ücreti. */
+export const TARIFF = { open: 200, perKm: 100, night: 1.5, airport: 250 };
+/** Yolculuğu yarıda bitirme cezası: yolcu almadan 100 TL, yolcu araçtayken ücretin %30'u. */
+export const penaltyOf = (j: Job, aboard: boolean) => (aboard ? Math.max(150, Math.round(j.fare * 0.3 / 10) * 10) : 100);
 
 export interface Job {
   type: JobType; from: Poi; to: Poi;
   fromPt: { x: number; y: number }; toPt: { x: number; y: number };
   tripLen: number; fare: number; timeLimit: number;
+  /** gece tarifesi uygulandı */ night: boolean;
+  /** yoğun semtte el sallayan yolcu (çağrı değil) */ hail: boolean;
 }
 export interface Result { stars: number; total: number; fare: number; bonus: number; late: boolean; reasons: string[]; levelUp: boolean; tasksDone: string[] }
 
@@ -48,7 +54,13 @@ export class Missions {
   private offT = 0; private backT = 0; private rerouteMsg = 0;
   private rand = Math.random;
   private streak = 0;
-  onEvent?: (e: 'offer' | 'pickup' | 'paid' | 'failed' | 'reroute') => void;
+  onEvent?: (e: 'offer' | 'pickup' | 'paid' | 'failed' | 'reroute' | 'hotspot') => void;
+  /** gece tarifesi saati mi */
+  isNight: () => boolean = () => false;
+  /** yolcu yoğunluğu olan semt (serbest sürüşte oraya gidilir) */
+  hot: { name: string; x: number; y: number } | null = null;
+  private hotT = 20; private hotServed = 0;
+  static readonly HOT_R = 700;
   /** Garaj etkileri: ücret çarpanı (VIP taksi), çarpma toleransı (sağlam araç). */
   fareMul: (j: Job) => number = () => 1;
   crashTolerance = 1;
@@ -62,8 +74,25 @@ export class Missions {
   constructor(
     private car: Car, private router: Router, private pois: Poi[], private data: SaveData,
     private view: MissionView, private beacon: Beacon, private gps: GpsLine,
+    private places: { name: string; x: number; y: number }[] = [],
   ) {
     view.wallet(data);
+    this.timer = 35; // ilk çağrı: önce biraz serbest sür
+  }
+
+  get inHot() { return !!this.hot && Math.hypot(this.hot.x - this.car.x, this.hot.y - this.car.y) < Missions.HOT_R; }
+
+  /** Yeni yoğun semt: araçtan 1,2–6 km uzakta bir mahalle; POI'si olan yerler tercih edilir. */
+  private pickHot() {
+    const c = this.car;
+    const cand = this.places.filter(p => { const d = Math.hypot(p.x - c.x, p.y - c.y); return d > 1200 && d < 6000 && p.name !== this.hot?.name; })
+      .filter(p => this.pois.some(q => Math.hypot(q.x - p.x, q.y - p.y) < 600));
+    if (!cand.length) { this.hot = null; return; }
+    const p = cand[Math.floor(this.rand() * cand.length)];
+    this.hot = { name: p.name, x: p.x, y: p.y }; this.hotServed = 0;
+    this.hotT = 240 + this.rand() * 120;
+    this.onEvent?.('hotspot');
+    if (this.phase === 'idle') this.view.toast(`📍 ${p.name} semtinde yolcu yoğunluğu var`);
   }
 
   accept() {
@@ -77,19 +106,32 @@ export class Missions {
 
   decline() {
     if (this.phase !== 'offer') return;
-    this.view.hideOffer(); this.job = null; this.phase = 'idle'; this.timer = 2.5;
+    this.view.hideOffer(); this.job = null; this.phase = 'idle'; this.timer = this.nextWait();
   }
 
-  /** Aktif işi bırak (ceza yok, seri sıfırlanır). */
+  /** Bir sonraki teklife kadar süre: yoğun semtte 8–16 sn, dışarıda 60–120 sn sürüş. */
+  private nextWait() { return this.inHot ? 8 + this.rand() * 8 : 60 + this.rand() * 60; }
+
+  get active() { return this.phase === 'pickup' || this.phase === 'dropoff' || this.phase === 'boarding'; }
+  /** Şu an bitirilirse kesilecek ceza (TL). */
+  get penalty() { return this.job && this.active ? penaltyOf(this.job, this.phase === 'dropoff') : 0; }
+
+  /** Yolculuğu yarıda bitir: ceza kazançtan düşer, seri sıfırlanır. */
   abandon() {
-    if (this.phase !== 'pickup' && this.phase !== 'dropoff' && this.phase !== 'boarding') return;
-    this.streak = 0; this.clearTarget(); this.view.hideActive(); this.view.toast('Görev iptal edildi');
-    this.job = null; this.phase = 'idle'; this.timer = 3;
+    if (!this.active || !this.job) return;
+    const fee = Math.min(this.data.money, this.penalty);
+    this.data.money -= fee; save(this.data); this.view.wallet(this.data);
+    if (this.phase === 'dropoff') { const d = this.door(); this.beacon.placePerson(d.x, d.y); this.beacon.walkTo(d.x + 4, d.y + 4, 1.6, true); }
+    this.streak = 0; this.clearTarget(); this.view.hideActive();
+    this.view.toast(fee ? `Yolculuk bitirildi · ceza −₺${fee.toLocaleString('tr-TR')}` : 'Yolculuk bitirildi');
+    this.job = null; this.phase = 'idle'; this.timer = 40;
   }
 
-  private makeJob(): Job | null {
+  private makeJob(hail: boolean): Job | null {
     const c = this.car;
-    const near = this.pois.filter(p => { const d = Math.hypot(p.x - c.x, p.y - c.y); return d > 250 && d < 1300; });
+    // yoğun semtte yakındaki yolcu el sallar; dışarıda arada bir telsiz çağrısı gelir (daha uzaktan)
+    const [lo, hi] = hail ? [60, 650] : [250, 1500];
+    const near = this.pois.filter(p => { const d = Math.hypot(p.x - c.x, p.y - c.y); return d > lo && d < hi; });
     if (!near.length) return null;
     const from = near[Math.floor(this.rand() * near.length)];
     const airport = this.pois.find(p => p.type === 'havalimani');
@@ -111,10 +153,10 @@ export class Missions {
     if (!trip || !approach) return null;
     const info = JOB_INFO[type];
     const km = trip.length / 1000;
-    let fare = Math.round(((30 + km * 140) * info.mult + (type === 'havalimani' ? 150 : 0)) / 5) * 5;
-    fare = Math.max(40, fare);
+    const night = this.isNight();
+    const fare = Math.round(((TARIFF.open + km * TARIFF.perKm) * info.mult * (night ? TARIFF.night : 1) + (type === 'havalimani' ? TARIFF.airport : 0)) / 10) * 10;
     const timeLimit = Math.ceil((approach.length + trip.length) / info.speed + 40);
-    return { type, from, to, fromPt: { x: fx, y: fy }, toPt: { x: tx, y: ty }, tripLen: trip.length, fare, timeLimit };
+    return { type, from, to, fromPt: { x: fx, y: fy }, toPt: { x: tx, y: ty }, tripLen: trip.length, fare, timeLimit, night, hail };
   }
 
   private setTarget() {
@@ -161,7 +203,7 @@ export class Missions {
     this.job = j; this.phase = 'offer'; this.accept();
   }
 
-  giveUp() { if (this.phase === 'failed') { this.phase = 'idle'; this.timer = 2; this.lastJob = null; } }
+  giveUp() { if (this.phase === 'failed') { this.phase = 'idle'; this.timer = this.nextWait(); this.lastJob = null; } }
 
   /** Ödüllü reklam: son ödemeyi tekrar ver. */
   grantExtra(amount: number) {
@@ -171,24 +213,33 @@ export class Missions {
   update(dt: number) {
     if (this.paused) return;
     const c = this.car;
+    this.hotT -= dt;
+    if (this.hotT <= 0 || (this.hot && this.hotServed >= 3)) this.pickHot();
     switch (this.phase) {
-      case 'idle':
+      case 'idle': {
         if (this.noOffers) return;
-        this.timer -= dt;
+        // yoğun semtte hızlı akar; dışarıda yalnız hareket ederken yavaş geri sayar (park edip beklemek iş getirmez)
+        const hot = this.inHot;
+        this.timer -= dt * (hot ? 1 : Math.abs(c.speed) > 2 ? 1 : 0.25);
         if (this.timer <= 0) {
-          this.job = this.makeJob();
-          if (this.job) { this.phase = 'offer'; this.timer = 25; this.view.offer(this.job); this.onEvent?.('offer'); } else this.timer = 2;
+          this.job = this.makeJob(hot);
+          if (this.job) { this.phase = 'offer'; this.timer = 25; this.view.offer(this.job); this.onEvent?.('offer'); }
+          else this.timer = 5;
         }
         return;
+      }
       case 'offer':
         this.timer -= dt;
-        if (this.timer <= 0) { this.view.hideOffer(); this.phase = 'idle'; this.timer = 1; }
+        if (this.timer <= 0) { this.view.hideOffer(); this.phase = 'idle'; this.timer = this.nextWait(); }
         return;
       case 'failed':
         return;
       case 'done':
         this.timer -= dt;
-        if (this.timer <= 0) { this.phase = 'idle'; this.timer = 2; }
+        if (this.timer <= 0) {
+          this.phase = 'idle'; this.timer = this.nextWait();
+          if (this.hot && !this.inHot) this.view.toast(`📍 Yolcu yoğunluğu: ${this.hot.name}`);
+        }
         return;
     }
 
@@ -290,6 +341,7 @@ export class Missions {
     this.data.money += total;
     this.data.xp += stars * 20 + Math.round(total / 40);
     this.data.trips++; this.data.stars += stars;
+    if (j.hail) this.hotServed++;
     this.streak = stars === 3 ? this.streak + 1 : 0;
     this.data.bestStreak = Math.max(this.data.bestStreak, this.streak);
     const tasksDone = this.onTrip?.({ type: j.type, stars, km: j.tripLen / 1000, earned: total, late }) ?? [];

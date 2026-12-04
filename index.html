@@ -59,6 +59,8 @@
   #mission .meta { display: flex; gap: 8px; margin-top: 10px; }
   .chip { padding: 5px 10px; border-radius: 10px; background: rgba(255,255,255,.1); font-size: 13px; font-weight: 700; }
   .chip.y { background: #f7c600; color: #15161a; }
+  #mEnd { margin-top: 8px; width: 100%; border: 0; border-radius: 10px; padding: 7px; font: 700 12px system-ui; background: rgba(255,90,79,.16); color: #ff8f86; cursor: pointer; }
+  #mEnd.confirm { background: #ff5a4f; color: #fff; }
   #mWarn { color: #ff5a4f; font-weight: 800; font-size: 13px; margin-top: 6px; min-height: 0; }
   #notif { left: 50%; top: 60px; width: min(560px, calc(100vw - 32px)); transform: translate(-50%, -20px); padding: 14px 16px; border-radius: 22px;
     background: rgba(245,245,247,.95); display: flex; gap: 14px; align-items: center; box-shadow: 0 20px 60px rgba(0,0,0,.3);
@@ -228,6 +230,7 @@
   <div class="row"><div class="dot" style="background:#f7c600"></div><span id="mTo"></span></div>
   <div class="meta"><div class="chip y" id="mFare"></div><div class="chip" id="mDist"></div></div>
   <div id="mWarn"></div>
+  <button id="mEnd">Yolculuğu bitir (X)</button>
 </div>
 <div id="notif" class="ov">
   <div class="icon"><svg width="36" height="36" viewBox="0 0 64 64"><rect x="8" y="26" width="48" height="20" rx="6" fill="#15161a"/><path d="M16 26 L22 14 H42 L48 26Z" fill="#15161a"/><rect x="24" y="6" width="16" height="7" rx="2" fill="#15161a"/><circle cx="19" cy="48" r="6" fill="#15161a" stroke="#f7c600" stroke-width="3"/><circle cx="45" cy="48" r="6" fill="#15161a" stroke="#f7c600" stroke-width="3"/></svg></div>
@@ -261,7 +264,7 @@
 <div id="about" class="ov card">
   <div class="aT">ŞEHİR TAKSİ</div>
   <div class="aSub">Gerçek şehir. Gerçek sokaklar.</div>
-  <div class="tbtns"><button id="aCity" class="p">🏙 Şehir değiştir</button><button id="aRandom">🎲 Rastgele semtte başla</button><button id="aSound"></button><button id="aQuality"></button></div>
+  <div class="tbtns"><button id="aCity" class="p">🏙 Şehir değiştir</button><button id="aRandom">🎲 Rastgele semtte başla</button><button id="aTime"></button><button id="aSound"></button><button id="aQuality"></button></div>
   <p>Harita verisi <b>© OpenStreetMap katkıcıları</b>, Açık Veritabanı Lisansı (ODbL) ile.<br>
      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></p>
   <p>Yayıncı: Kahramanapp · <a href="https://kahramanapp.com/privacy" target="_blank" rel="noopener">Gizlilik politikası</a></p>

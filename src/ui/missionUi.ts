@@ -18,7 +18,20 @@ export class MissionUi implements MissionView {
   /** hedefin semti/sokağı (GPS'siz bulabilmek için) */
   describe: (p: { x: number; y: number }) => string = () => '';
 
-  constructor(private h: { accept(): void; decline(): void; double(amount: number): void; retry(): void; giveUp(): void }) {
+  /** bitir düğmesinde gösterilecek ceza */
+  penalty = () => 0;
+  private endArm = 0;
+
+  constructor(private h: { accept(): void; decline(): void; double(amount: number): void; retry(): void; giveUp(): void; end(): void }) {
+    // iki dokunuşla bitir: önce cezayı göster, 3 sn içinde tekrar dokununca bitir
+    const end = $('mEnd');
+    end.addEventListener('click', () => {
+      if (this.endArm && Date.now() < this.endArm) { this.endArm = 0; end.classList.remove('confirm'); h.end(); return; }
+      const p = this.penalty();
+      end.textContent = p ? `Emin misin? Ceza −${tl(p)}` : 'Emin misin?'; end.classList.add('confirm');
+      this.endArm = Date.now() + 3000;
+      setTimeout(() => { if (this.endArm && Date.now() >= this.endArm) { this.endArm = 0; end.classList.remove('confirm'); end.textContent = 'Yolculuğu bitir (X)'; } }, 3100);
+    });
     $('nAccept').addEventListener('click', () => h.accept());
     $('nDecline').addEventListener('click', () => h.decline());
     $('fRetry').addEventListener('click', () => { $('failed').classList.remove('show'); h.retry(); });
@@ -33,9 +46,9 @@ export class MissionUi implements MissionView {
 
   offer(j: Job) {
     const info = JOB_INFO[j.type];
-    $('nTitle').textContent = `${j.from.name} önünde yolcu bekliyor`;
+    $('nTitle').textContent = j.hail ? `${j.from.name} önünde yolcu el sallıyor` : `📞 Çağrı: ${j.from.name}`;
     const d = this.describe(j.toPt);
-    $('nSub').textContent = `→ ${j.to.name}${d ? ` (${d})` : ''} · ${dist(j.tripLen)} · ${tl(j.fare)}`;
+    $('nSub').textContent = `→ ${j.to.name}${d ? ` (${d})` : ''} · ${dist(j.tripLen)} · ${tl(j.fare)}${j.night ? ' · 🌙 gece tarifesi' : ''}`;
     const tag = $('nTag'); tag.textContent = info.label; tag.style.background = info.color;
     $('notif').classList.add('show');
   }
@@ -50,7 +63,8 @@ export class MissionUi implements MissionView {
       const sub = (pt: { x: number; y: number }) => { const d = this.describe(pt); return d ? `<small>${d}</small>` : ''; };
       $('mFrom').innerHTML = esc(j.from.name) + sub(j.fromPt); $('mTo').innerHTML = esc(j.to.name) + sub(j.toPt);
       $('mFromRow').style.opacity = phase === 'pickup' ? '1' : '.45';
-      $('mFare').textContent = tl(j.fare);
+      $('mFare').textContent = tl(j.fare) + (j.night ? ' 🌙' : '');
+      $('mEnd').textContent = 'Yolculuğu bitir (X)'; $('mEnd').classList.remove('confirm');
       $('mission').classList.add('show'); $('timer').classList.add('show');
     }
     $('mDist').textContent = dist(remaining);
@@ -73,7 +87,8 @@ export class MissionUi implements MissionView {
     $('dBig').textContent = '+' + tl(r.total);
     $('dSub').textContent = `Yolculuk tamamlandı · ${j.to.name}`;
     const parts = [`Ücret ${tl(r.fare)}`];
-    if (r.bonus) parts.push(`süre bonusu ${tl(r.bonus)}`);
+    if (j.night) parts.push('gece tarifesi');
+    if (r.bonus) parts.push(`bahşiş ${tl(r.bonus)}`);
     if (r.reasons.length) parts.push(r.reasons.join(', '));
     if (r.levelUp) parts.push('SEVİYE ATLADIN!');
     $('dInfo').textContent = parts.join(' · ');
