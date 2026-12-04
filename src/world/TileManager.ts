@@ -88,7 +88,7 @@ export class TileManager {
       const lm = landmarksFor(pois);
       const id = this.nextId++;
       this.pending.set(w.k, id);
-      this.queue.push({ id, url: `${this.base}tiles/${w.k}.bin`, tx: w.tx, ty: w.ty, dropRadius: lm.dropRadius, dropContain: lm.dropContain, trees: true });
+      this.queue.push({ id, url: `${this.base}tiles/${w.k}.bin`, tx: w.tx, ty: w.ty, tileSize: this.manifest.tileSize, heightUrl: this.manifest.terrain ? `${this.base}${this.manifest.terrain}` : undefined, dropRadius: lm.dropRadius, dropContain: lm.dropContain, trees: true });
     }
     // sıra: yakın önce
     this.queue.sort((a, b) => Math.hypot((a.tx + 0.5) * T - x, (a.ty + 0.5) * T - y) - Math.hypot((b.tx + 0.5) * T - x, (b.ty + 0.5) * T - y));
@@ -166,14 +166,14 @@ export class TileManager {
 
     const m4 = new THREE.Matrix4();
     if (r.trees && r.trees.length) {
-      const n = r.trees.length / 4;
+      const n = r.trees.length / 5;
       const trunk = new THREE.InstancedMesh(this.trunkGeo, this.mats.trunk, n);
       const crown = new THREE.InstancedMesh(this.crownGeo, this.mats.crown, n);
       for (let i = 0; i < n; i++) {
-        const s = r.trees[i * 4 + 2];
-        m4.makeScale(s, s, s).setPosition(r.trees[i * 4], 0, r.trees[i * 4 + 1]);
+        const s = r.trees[i * 5 + 3];
+        m4.makeScale(s, s, s).setPosition(r.trees[i * 5], r.trees[i * 5 + 1], r.trees[i * 5 + 2]);
         trunk.setMatrixAt(i, m4); crown.setMatrixAt(i, m4);
-        crown.setColorAt(i, TREE_COLORS[r.trees[i * 4 + 3]]);
+        crown.setColorAt(i, TREE_COLORS[r.trees[i * 5 + 4]]);
       }
       trunk.castShadow = crown.castShadow = this.shadows;
       crown.computeBoundingSphere(); trunk.computeBoundingSphere();
@@ -192,14 +192,14 @@ export class TileManager {
       group.add(tank); disposables.push(tank); detail.push(tank);
     }
     if (r.lamps && r.lamps.length) {
-      const n = r.lamps.length / 3;
+      const n = r.lamps.length / 4;
       const pole = new THREE.InstancedMesh(this.poleGeo, this.mats.pole, n);
       const bulb = new THREE.InstancedMesh(this.bulbGeo, this.lampMat, n);
       const pool = new THREE.InstancedMesh(this.poolGeo, this.poolMat, n);
       const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
       for (let i = 0; i < n; i++) {
-        q.setFromAxisAngle(up, r.lamps[i * 3 + 2]);
-        m4.compose(p.set(r.lamps[i * 3], 0, r.lamps[i * 3 + 1]), q, one);
+        q.setFromAxisAngle(up, r.lamps[i * 4 + 3]);
+        m4.compose(p.set(r.lamps[i * 4], r.lamps[i * 4 + 1], r.lamps[i * 4 + 2]), q, one);
         pole.setMatrixAt(i, m4); bulb.setMatrixAt(i, m4); pool.setMatrixAt(i, m4);
       }
       pole.castShadow = this.shadows; pool.renderOrder = 1;

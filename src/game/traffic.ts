@@ -1,5 +1,6 @@
 // Trafik ve yayalar: yol grafiğinde dolaşan araçlar (instanced), kaldırımda yürüyen yayalar.
 import * as THREE from 'three';
+import { heightAt } from '../world/terrain';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Car } from '../car/physics';
 import type { Router } from './router';
@@ -212,7 +213,7 @@ export class Traffic {
     this.body.count = this.dark.count = this.lights.count = this.cars.length;
     this.cars.forEach((c, i) => {
       this.q.setFromAxisAngle(this.up, c.h + Math.PI / 2);
-      this.m4.compose(this.v.set(c.x, 0.18 + (c.z ?? 0), -c.y), this.q, this.one);
+      this.m4.compose(this.v.set(c.x, 0.18 + heightAt(c.x, c.y) + (c.z ?? 0), -c.y), this.q, this.one);
       this.body.setMatrixAt(i, this.m4); this.dark.setMatrixAt(i, this.m4); this.lights.setMatrixAt(i, this.m4);
       this.body.setColorAt(i, col.set(COLORS[c.color]));
     });
@@ -224,7 +225,7 @@ export class Traffic {
     this.peds.forEach((p, i) => {
       const bob = Math.abs(Math.sin(t * 7 + i)) * 0.06;
       this.q.setFromAxisAngle(this.up, p.h + Math.PI / 2);
-      this.m4.compose(this.v.set(p.x, bob, -p.y), this.q, this.one);
+      this.m4.compose(this.v.set(p.x, heightAt(p.x, p.y) + bob, -p.y), this.q, this.one);
       this.pedBody.setMatrixAt(i, this.m4); this.pedHead.setMatrixAt(i, this.m4);
       this.pedBody.setColorAt(i, col.set(COLORS[p.color]));
     });

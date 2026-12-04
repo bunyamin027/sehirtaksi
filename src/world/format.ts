@@ -18,6 +18,7 @@ export interface Manifest {
   center: [number, number];                                   // boylam, enlem
   places?: { name: string; x: number; y: number; k: string }[]; // mahalle/semt noktaları
   districts?: { name: string; pts: number[] }[];
+  terrain?: string;                                            // arazi yüksekliği dosyası (height.bin)
   streetNames?: string[]; edgeNames?: number[];                 // sokak adları, grafik kenarı başına indeks (-1 adsız)              // mahalle + ilçe sınırları (x,y düz dizi)
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
   tiles: [number, number, number, number, number][];

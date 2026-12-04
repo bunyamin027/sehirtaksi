@@ -6,6 +6,8 @@ export interface World {
   solidAt(x: number, y: number, z: number): boolean;
   /** aracın katmanındaki en yakın yol: kenara uzaklık (içindeyse ≤ 0) ve yol yüksekliği */
   surface(x: number, y: number, z: number): { d: number; z: number };
+  /** arazi yüksekliği (m) */
+  ground(x: number, y: number): number;
 }
 export interface Controls { throttle: number; brake: number; steer: number; handbrake: boolean }
 
@@ -22,6 +24,8 @@ export class Car {
   x = 0; y = 0; z = 0; heading = 0; speed = 0; steer = 0;
   /** yokuş eğimi (radyan, burun yukarı +) */
   pitch = 0;
+  /** mutlak yükseklik: arazi + köprü (çizim ve eğim için) */
+  alt = 0;
   /** SUV: yol dışı (kaldırım, toprak) yavaşlatmaz */
   allTerrain = false;
   offRoad = false; bump = 0; // son çarpışmadan beri geçen süre için darbe gücü
@@ -33,7 +37,7 @@ export class Car {
   len = CAR.length; wid = CAR.width;
   private prev = { x: 0, y: 0, h: 0, z: 0 };
 
-  place(x: number, y: number, heading: number, z = 0) { this.x = x; this.y = y; this.z = z; this.pitch = 0; this.heading = heading; this.speed = 0; this.steer = 0; }
+  place(x: number, y: number, heading: number, z = 0) { this.x = x; this.y = y; this.z = z; this.pitch = 0; this.alt = NaN; this.heading = heading; this.speed = 0; this.steer = 0; }
 
   get kmh() { return Math.abs(this.speed) * 3.6; }
 
@@ -94,10 +98,14 @@ export class Car {
     }
     // yol yüksekliği (köprü, rampa): yumuşak takip; yol dışında zemine iner
     const sf = world.surface(this.x, this.y, this.z), moved = Math.hypot(this.x - this.prev.x, this.y - this.prev.y);
-    const tz = sf.d < 1.5 ? sf.z : 0, nz = this.z + (tz - this.z) * Math.min(1, dt * 12);
-    const slope = moved > 0.01 ? Math.atan2(nz - this.z, moved) * Math.sign(this.speed) : this.pitch;
-    this.pitch += (slope - this.pitch) * Math.min(1, dt * 6);
-    this.z = nz;
+    const tz = sf.d < 1.5 ? sf.z : 0;
+    this.z += (tz - this.z) * Math.min(1, dt * 12);
+    const alt = world.ground(this.x, this.y) + this.z;
+    const slope = moved > 0.01 && !Number.isNaN(this.alt) ? Math.atan2(alt - this.alt, moved) * Math.sign(this.speed) : this.pitch;
+    this.pitch += (Math.max(-0.35, Math.min(0.35, slope)) - this.pitch) * Math.min(1, dt * 6);
+    this.alt = alt;
+    // yerçekimi: yokuş yukarı yavaşlar, aşağı hızlanır (el freni tutar)
+    if (!c.handbrake) this.speed -= 9.81 * Math.sin(this.pitch) * 0.55 * dt;
   }
 
   private hits(world: World) {

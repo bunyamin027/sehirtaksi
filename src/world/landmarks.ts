@@ -1,5 +1,6 @@
 // Elle yapılmış low-poly simge yapılar: Kale, camiler, Zeugma Müzesi.
 import * as THREE from 'three';
+import { heightAt } from './terrain';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Poi } from './format';
 import { textTexture } from './textures';
@@ -75,18 +76,18 @@ export function landmarksFor(pois: Poi[]): LandmarkSet {
   const set: LandmarkSet = { objects: [], circles: [], dropRadius: [], dropContain: [] };
   for (const p of pois) {
     if (p.type === 'kale') {
-      const o = castle(); o.position.set(p.x, 0, -p.y); set.objects.push(o);
+      const o = castle(); o.position.set(p.x, heightAt(p.x, p.y) - 0.3, -p.y); set.objects.push(o);
       set.circles.push({ x: p.x, y: p.y, r: CASTLE_R });
       set.dropRadius.push({ x: p.x, y: p.y, r: CASTLE_R + 4 });
     } else if (p.type === 'cami' && p.osm[0] !== 'n' && /cami|mescit/i.test(p.name)) {
       // yalnız bina poligonundan gelen camiler (nokta POI yolun ortasında olabilir)
       const o = new THREE.Mesh(getMosqueGeo(), [stone, lead]);
-      o.position.set(p.x, 0, -p.y); o.rotation.y = (p.x * 13 + p.y * 7) % (Math.PI * 2);
+      o.position.set(p.x, heightAt(p.x, p.y) - 0.3, -p.y); o.rotation.y = (p.x * 13 + p.y * 7) % (Math.PI * 2);
       set.objects.push(o);
       set.circles.push({ x: p.x, y: p.y, r: 13 });
       set.dropContain.push({ x: p.x, y: p.y });
     } else if (p.type === 'muze' && /zeugma/i.test(p.name)) {
-      const o = museum(p.name); o.position.set(p.x, 0, -p.y); set.objects.push(o);
+      const o = museum(p.name); o.position.set(p.x, heightAt(p.x, p.y) - 0.3, -p.y); set.objects.push(o);
       set.circles.push({ x: p.x, y: p.y, r: 22 });
       set.dropRadius.push({ x: p.x, y: p.y, r: 30 });
     }

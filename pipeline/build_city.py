@@ -697,13 +697,22 @@ def main(city: str, cfg: dict | None = None) -> None:
                   "graphNodes": len(g_nodes), "graphEdges": len(g_edges),
                   "droppedNodes": all_nodes - len(g_nodes)},
     }
+    from terrain import build_height
+    hres = build_height(proj, manifest["bounds"])
+    if hres:
+        hdata, (hmin, hmax, hbase) = hres
+        total += write_gz(out / "height.bin", hdata)
+        manifest["terrain"] = "height.bin"
+        log(f"arazi: {hmin:.0f}–{hmax:.0f} m (merkez {hbase:.0f} m)")
+    else:
+        log("arazi: DEM karosu yok, düz zemin")
     mtext = json.dumps(manifest, ensure_ascii=False, separators=(",", ":"))
     (out / "manifest.json").write_text(mtext)
     total += len(mtext.encode())
 
     update_index(city, cfg, {
         "name": cfg["name"], "plate": cfg.get("plate", 0), "version": manifest["version"],
-        "sizeMB": round(total / 1e6, 1), "files": len(tile_list) + 2, "tiles": len(tile_list), "pois": len(pois),
+        "sizeMB": round(total / 1e6, 1), "files": len(tile_list) + 2 + (1 if hres else 0), "tiles": len(tile_list), "pois": len(pois),
         "bundled": bool(cfg.get("bundled")),
     })
     pub = ROOT / "public/cities" / city

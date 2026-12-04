@@ -1,6 +1,7 @@
 // Simge yapı etiketleri (üniversite, teknopark, müze, cami, park, havalimanı…) ve
 // aracın bulunduğu mahalle/ilçe.
 import * as THREE from 'three';
+import { heightAt } from './terrain';
 import { pointInPoly, type Manifest, type Poi } from './format';
 
 export const POI_ICON: Record<string, { icon: string; color: string; weight: number }> = {
@@ -81,7 +82,7 @@ export class LandmarkLabels {
       s.scale.set(k * t.userData.aspect, k, 1);
       m.opacity = THREE.MathUtils.clamp((RANGE - o.d) / 150, 0, 1);
       const big = ['havalimani', 'universite', 'teknopark', 'stadyum', 'kale'].includes(o.p.type);
-      s.position.set(o.p.x, big ? 26 : 15, -o.p.y);
+      s.position.set(o.p.x, heightAt(o.p.x, o.p.y) + (big ? 26 : 15), -o.p.y);
       s.visible = true;
     });
   }

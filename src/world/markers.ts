@@ -1,5 +1,6 @@
 // Görev işaretleri: ışık sütunu, yolcu figürü, yol üstü GPS çizgisi.
 import * as THREE from 'three';
+import { heightAt } from './terrain';
 
 type Walk = { fx: number; fy: number; tx: number; ty: number; t: number; dur: number; fade: boolean; done?: () => void };
 
@@ -46,14 +47,14 @@ export class Beacon {
   private opacity(v: number) { for (const m of this.mats) m.opacity = v; }
 
   show(x: number, y: number, color: string, withPerson: boolean, personAt?: { x: number; y: number }) {
-    this.group.position.set(x, 0, -y);
+    this.group.position.set(x, heightAt(x, y), -y);
     (this.beam.material as THREE.MeshBasicMaterial).color.set(color);
     (this.ring.material as THREE.MeshBasicMaterial).color.set(color);
     this.group.visible = true;
     if (withPerson) {
       const p = personAt ?? { x, y };
       this.walk = null; this.waiting = true; this.opacity(1);
-      this.person.position.set(p.x, 0, -p.y); this.person.visible = true;
+      this.person.position.set(p.x, heightAt(p.x, p.y), -p.y); this.person.visible = true;
     }
   }
   hide() { this.group.visible = false; if (!this.walk) { this.person.visible = false; this.waiting = false; } }
@@ -68,7 +69,7 @@ export class Beacon {
   /** Yürüyüşü yarıda kes: yolcu olduğu yerde beklemeye döner. */
   stopWalk() { if (this.walk) { this.walk = null; this.waiting = true; } }
   /** Yolcuyu araç kapısında belirt (iniş). */
-  placePerson(x: number, y: number) { this.walk = null; this.waiting = false; this.person.position.set(x, 0, -y); this.person.visible = true; this.opacity(1); }
+  placePerson(x: number, y: number) { this.walk = null; this.waiting = false; this.person.position.set(x, heightAt(x, y), -y); this.person.visible = true; this.opacity(1); }
   get walking() { return !!this.walk; }
 
   update(t: number, carPos?: THREE.Vector3, dt = 1 / 60) {
@@ -79,7 +80,7 @@ export class Beacon {
       w.t += dt;
       const k = Math.min(1, w.t / w.dur);
       const x = w.fx + (w.tx - w.fx) * k, y = w.fy + (w.ty - w.fy) * k;
-      this.person.position.set(x, Math.abs(Math.sin(t * 9)) * 0.05, -y);
+      this.person.position.set(x, heightAt(x, y) + Math.abs(Math.sin(t * 9)) * 0.05, -y);
       this.person.rotation.y = Math.atan2(w.tx - w.fx, -(w.ty - w.fy)) + Math.PI; // yürüme yönüne bak
       const sw = Math.sin(t * 9) * 0.55;
       this.legs[0].rotation.x = sw; this.legs[1].rotation.x = -sw; this.arm.rotation.set(-sw * 0.6, 0, 0);
@@ -106,7 +107,7 @@ export class GpsLine {
   private P: number[] = [];
   /** GPS'siz sürüş: çizgi hiç gösterilmez */
   hidden = false;
-  /** yol yüksekliği (köprü/rampa); verilmezse düz zemin */
+  /** köprü katmanı (zemine göre): önceki katmandan bir sonrakini verir; verilmezse 0 */
   heightAt?: (x: number, y: number, z: number) => number;
   constructor(scene: THREE.Scene) {
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(),
@@ -170,7 +171,7 @@ export class GpsLine {
     let zz = z;
     for (let k = 0; k < n; k++) {
       if (this.heightAt) zz = this.heightAt(P[k * 2], P[k * 2 + 1], zz);
-      const yy = 0.32 + zz;
+      const yy = 0.32 + zz + heightAt(P[k * 2], P[k * 2 + 1]);  // zz: köprü katmanı, üstüne arazi
       const a = Math.max(0, k - 1), b = Math.min(n - 1, k + 1);
       let dx = P[b * 2] - P[a * 2], dy = P[b * 2 + 1] - P[a * 2 + 1];
       const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;

@@ -4,6 +4,7 @@ import { Input } from './car/input';
 import { makeCar, buildCar, loadCarModels } from './car/taxiModel';
 import { textTexture } from './world/textures';
 import { cachedFetch, fetchBinary, parseGraph, type Graph, type Manifest } from './world/format';
+import { hasTerrain, heightAt, loadHeight } from './world/terrain';
 import { TileManager } from './world/TileManager';
 import { baseOf, lastCity, loadCatalog, setLastCity, stateOf } from './world/cityStore';
 import { pickCity } from './ui/citySelect';
@@ -86,6 +87,7 @@ const loadingEl = document.getElementById('loading')!;
 loadingEl.textContent = `${chosen.entry.name} yükleniyor…`;
 const manifest: Manifest = await (await cachedFetch(BASE + 'manifest.json')).json();
 const graph: Graph = parseGraph(await fetchBinary(BASE + 'graph.bin'));
+await loadHeight(manifest.terrain ? BASE + manifest.terrain : undefined);
 document.getElementById('credit')!.textContent = manifest.attribution;
 
 const tiles = new TileManager(scene, BASE, manifest, VIEW, HIGH ? 3 : 2);
@@ -100,6 +102,7 @@ const buzz = (style: ImpactStyle) => { if (Capacitor.isNativePlatform()) Haptics
 
 // ---------------------------------------------------------------- araç
 const car = new Car();
+const carAlt = () => (Number.isNaN(car.alt) ? heightAt(car.x, car.y) + car.z : car.alt);
 if (import.meta.env.DEV) (window as unknown as { __car: Car }).__car = car; // geliştirme: konsoldan inceleme
 await initStorage();
 const saveData = loadSave();
@@ -180,7 +183,7 @@ function randomStart() {
   const pl = manifest.places?.length ? manifest.places : manifest.pois;
   const p = pl[Math.floor(Math.random() * pl.length)];
   placeOnRoad(p.x, p.y, 6);
-  prevX = car.x; prevY = car.y; prevZ = car.z; prevH = rH = camH = car.heading; snapCam = true;
+  prevX = car.x; prevY = car.y; prevZ = carAlt(); prevH = rH = camH = car.heading; snapCam = true;
   tiles.update(car.x, car.y); savePos();
 }
 input.onReset = () => placeOnRoad(car.x, car.y);
@@ -315,6 +318,7 @@ const world = {
   // köprü üstündeyken (z yüksek) alttaki binalar engel değil; trafik yalnız aynı katmanda
   solidAt: (x: number, y: number, z: number) => (z < 1.2 && tiles.solidAt(x, y)) || traffic.solidAt(x, y, z),
   surface: (x: number, y: number, z: number) => tiles.surface(x, y, z),
+  ground: heightAt,
 };
 let crashSeen = 0;
 
@@ -479,6 +483,8 @@ function updateCamera(dt: number) {
   if (camMode === 'chase') {
     for (let s = 0; s < 6 && tiles.solidAt(camPos.x, -camPos.z); s++) camPos.lerp(tmp.set(cp.x, camPos.y, cp.z), 0.3);
   }
+  // yokuşta kamera tepenin içine girmesin
+  if (camMode === 'chase') camPos.y = Math.max(camPos.y, heightAt(camPos.x, -camPos.z) + 1.5);
   snapCam = false;
   camera.position.copy(camPos);
   if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake * 0.5; camera.position.y += (Math.random() - 0.5) * shake * 0.3; shake = Math.max(0, shake - dt * 2.5); }
@@ -505,7 +511,7 @@ const clockEl = document.getElementById('clock')!;
 const STEP = 1 / 60;
 let acc = 0, last = performance.now(), tileTimer = 0, ready = false, minimapT = 0;
 // fizik 60 Hz sabit adımla, çizim ekran hızında: iki adım arası ara-değerleme (kare kare görünmesin)
-let prevX = car.x, prevY = car.y, prevZ = car.z, prevH = car.heading, rH = car.heading, camH = car.heading;
+let prevX = car.x, prevY = car.y, prevZ = carAlt(), prevH = car.heading, rH = car.heading, camH = car.heading;
 const noJob = new Set<string>(), jobNames = new Set<string>();
 let lastSpeed = 0, rollS = 0, pitchS = 0, shake = 0, pushT = 0;
 tiles.update(car.x, car.y);
@@ -524,7 +530,7 @@ renderer.setAnimationLoop(() => {
   input.update();
   if (ready && !paused) {
     acc += dt;
-    while (acc >= STEP) { prevX = car.x; prevY = car.y; prevZ = car.z; prevH = car.heading; car.step(STEP, input, world); fuel.burn(STEP, input.throttle); acc -= STEP; }
+    while (acc >= STEP) { prevX = car.x; prevY = car.y; prevZ = carAlt(); prevH = car.heading; car.step(STEP, input, world); fuel.burn(STEP, input.throttle); acc -= STEP; }
     updateFuel(dt);
     // gaza basılı ama bir trafik aracına dayanıp kaldıysan, araç 0,7 sn'de çekilir
     const ahead = car.speed >= -0.1 ? 1 : -1, fx = Math.cos(car.heading) * ahead, fy = Math.sin(car.heading) * ahead;
@@ -546,7 +552,7 @@ renderer.setAnimationLoop(() => {
   const al = paused || !ready ? 1 : acc / STEP;
   let dh = car.heading - prevH; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
   rH = prevH + dh * al;
-  taxi.position.set(prevX + (car.x - prevX) * al, 0.18 + prevZ + (car.z - prevZ) * al, -(prevY + (car.y - prevY) * al));
+  taxi.position.set(prevX + (car.x - prevX) * al, 0.18 + prevZ + (carAlt() - prevZ) * al, -(prevY + (car.y - prevY) * al));
   taxi.rotation.set(-car.pitch, rH + Math.PI / 2, 0, 'YXZ');
   // gövde: virajda dışa yatar, gaz/frende arkaya/öne eğilir, çarpınca sarsılır
   const lat = car.speed * car.speed / 2.85 * Math.tan(car.steer);            // yanal ivme
@@ -562,7 +568,7 @@ renderer.setAnimationLoop(() => {
   if (cockpit.visible) steerWheel.rotation.z = -car.steer * 5; // direksiyon simidi teker açısının ~5 katı döner
   for (const w of wheels) w.children[0].rotation.x += car.speed * dt / 0.36;
 
-  gps.update(taxi.position.x, -taxi.position.z, taxi.position.y - 0.18); // rota çizgisi her karede aracın çizilen konumundan
+  gps.update(taxi.position.x, -taxi.position.z, car.z); // rota çizgisi her karede aracın çizilen konumundan
   updateCamera(dt);
   sky.update(dt);
   tiles.setNight(sky.night);
@@ -573,7 +579,7 @@ renderer.setAnimationLoop(() => {
   clockEl.textContent = sky.clock;
   sun.position.copy(taxi.position).addScaledVector(sky.sunDir, 300);
   sun.target.position.copy(taxi.position);
-  ground.position.set(Math.round(car.x / 50) * 50, 0, -Math.round(car.y / 50) * 50);
+  ground.position.set(Math.round(car.x / 50) * 50, hasTerrain() ? heightAt(car.x, car.y) - 6 : 0, -Math.round(car.y / 50) * 50);
 
   let hidden = noJob;
   if (missions.job) { jobNames.clear(); jobNames.add(missions.job.from.name); jobNames.add(missions.job.to.name); hidden = jobNames; }
