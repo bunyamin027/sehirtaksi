@@ -71,10 +71,10 @@ export function effectiveStats(model: CarModel, up: { engine: number; brake: num
 /** Mağaza ürünleri (gerçek para). Fiyatlar mağazadan gelir; buradakiler test modu içindir. */
 export const PRODUCTS = [
   { id: 'coins_small', title: '₺40.000 oyun parası', kind: 'consumable', amount: 40000, testPrice: '29,99 TL' },
-  { id: 'coins_medium', title: '₺100.000 oyun parası', kind: 'consumable', amount: 100000, testPrice: '59,99 TL' },
+  { id: 'coins_medium', title: '₺100.000 oyun parası', kind: 'consumable', amount: 100000, testPrice: '49,99 TL' },
   { id: 'coins_large', title: '₺250.000 oyun parası', kind: 'consumable', amount: 250000, testPrice: '99,99 TL' },
   { id: 'no_ads', title: 'Reklamsız', kind: 'non_consumable', desc: 'Reklam izlemeden 2× ödüller', testPrice: '79,99 TL' },
-  { id: 'vip_taxi', title: 'VIP Siyah Taksi', kind: 'non_consumable', desc: 'Özel taksi + VIP işlerde %20', testPrice: '59,99 TL' },
-  { id: 'starter_pack', title: 'Başlangıç Paketi', kind: 'non_consumable', amount: 100000, desc: 'VIP Siyah Taksi + ₺100.000 + reklamsız · tek seferlik', testPrice: '89,99 TL' },
+  { id: 'vip_taxi', title: 'VIP Siyah Taksi', kind: 'non_consumable', desc: 'Özel taksi + VIP işlerde %20', testPrice: '49,99 TL' },
+  { id: 'starter_pack', title: 'Başlangıç Paketi', kind: 'non_consumable', amount: 100000, desc: 'VIP Siyah Taksi + ₺100.000 + reklamsız · tek seferlik', testPrice: '79,99 TL' },
 ] as const;
 export type ProductId = (typeof PRODUCTS)[number]['id'];

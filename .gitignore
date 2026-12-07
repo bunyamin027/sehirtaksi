@@ -8,3 +8,4 @@ __pycache__/
 *.zip
 ios/App/build/
 data/release/
+.env
