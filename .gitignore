@@ -9,3 +9,4 @@ __pycache__/
 ios/App/build/
 data/release/
 .env
+android/keystore.properties

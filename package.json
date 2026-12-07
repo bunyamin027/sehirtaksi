@@ -10,7 +10,9 @@
     "cap:sync": "npm run build && PATH=/opt/homebrew/opt/node@24/bin:$PATH npx cap sync",
     "cap:ios": "PATH=/opt/homebrew/opt/node@24/bin:$PATH npx cap open ios",
     "cap:android": "PATH=/opt/homebrew/opt/node@24/bin:$PATH npx cap open android",
-    "assets": "node assets/make-assets.mjs && PATH=/opt/homebrew/opt/node@24/bin:$PATH npx @capacitor/assets generate --iconBackgroundColor '#f7c600' --splashBackgroundColor '#15161a'"
+    "assets": "node assets/make-assets.mjs && PATH=/opt/homebrew/opt/node@24/bin:$PATH npx @capacitor/assets generate --iconBackgroundColor '#f7c600' --splashBackgroundColor '#15161a'",
+    "postinstall": "node scripts/patch-android.cjs",
+    "android:bundle": "npm run cap:sync && cd android && ./gradlew bundleRelease"
   },
   "dependencies": {
     "@capacitor-community/admob": "^8.5.1",
