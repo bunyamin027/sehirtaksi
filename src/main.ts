@@ -108,7 +108,7 @@ await initStorage();
 const saveData = loadSave();
 ensureDaily(saveData);
 // TEST: gerçekçi modelli araçlar denemek için ücretsiz açık. Mağaza sürümünden önce false yap.
-const TEST_UNLOCK_REAL_CARS = true;
+const TEST_UNLOCK_REAL_CARS = false;
 if (TEST_UNLOCK_REAL_CARS) for (const id of ['elektrik', 'vip']) if (!saveData.ownedCars.includes(id)) saveData.ownedCars.push(id);
 await loadCarModels(renderer, CARS.filter(c => c.glb).map(c => c.glb!));
 let taxi = makeCar('#f5c400', true);
@@ -258,24 +258,36 @@ applyNav();
 Object.defineProperty(missions, 'crashTolerance', { get: () => (CARS.find(c => c.id === saveData.car)?.perk === 'tough' ? 2 : 1) });
 missions.onTrip = info => {
   if (saveData.trips === 0) setTimeout(() => askNotificationPermission(), 4000); // ilk yolculuktan sonra
+  if (saveData.trips === 4) setTimeout(offerStarter, 6000);                     // 5. yolculuktan sonra bir kez
   return trackTrip(saveData, { ...info, hour: sky.hour });
 };
 
 // ---------------------------------------------------------------- garaj + mağaza
 let paused = false;
-async function grant(id: ProductId) {
+async function grant(id: ProductId, restoring = false) {
   const p = PRODUCTS.find(x => x.id === id)!;
-  if ('amount' in p) saveData.money += p.amount;
-  if (id === 'no_ads') saveData.noAds = true;
-  if (id === 'vip_taxi' && !saveData.ownedCars.includes('vip')) { saveData.ownedCars.push('vip'); saveData.car = 'vip'; applyGarage(); }
+  if ('amount' in p && !restoring) saveData.money += p.amount; // geri yüklemede para tekrar verilmez
+  if (id === 'no_ads' || id === 'starter_pack') saveData.noAds = true;
+  if ((id === 'vip_taxi' || id === 'starter_pack') && !saveData.ownedCars.includes('vip')) { saveData.ownedCars.push('vip'); saveData.car = 'vip'; applyGarage(); }
   writeSave(saveData); ui.wallet(saveData);
+}
+/** Başlangıç paketi: 5. yolculuktan sonra bir kez gösterilir; sonra yalnız garaj mağazasında. */
+async function offerStarter() {
+  if (localStorage.getItem('starterShown') || (saveData.noAds && saveData.ownedCars.includes('vip'))) return;
+  localStorage.setItem('starterShown', '1');
+  if (missions.job) return;
+  paused = true; missions.paused = true;
+  const v = await modal(`<b>🎁 Başlangıç Paketi</b><p>VIP Siyah Taksi + ₺100.000 + reklamsız</p><p class="small">Yalnız bir kez gösterilir · ${store.price('starter_pack')}</p>`,
+    [{ label: 'Belki sonra', value: 'no' }, { label: 'Satın al', value: 'yes', primary: true }]);
+  paused = garage.isOpen; missions.paused = garage.isOpen;
+  if (v === 'yes' && await store.purchase('starter_pack')) { await grant('starter_pack'); ui.toast('Başlangıç paketi açıldı'); sound.cash(); }
 }
 const garage = new Garage(saveData, {
   apply: applyGarage,
   wallet: () => ui.wallet(saveData),
   price: id => store.price(id),
   purchase: async id => { const ok = await store.purchase(id); if (ok) { await grant(id); ui.toast('Satın alındı'); } return ok; },
-  restore: async () => { const owned = await store.restore(); for (const id of owned) await grant(id); ui.toast(owned.length ? 'Satın alımlar geri yüklendi' : 'Geri yüklenecek satın alım yok'); },
+  restore: async () => { const owned = await store.restore(); for (const id of owned) await grant(id, true); ui.toast(owned.length ? 'Satın alımlar geri yüklendi' : 'Geri yüklenecek satın alım yok'); },
   ad: rewarded,
   toast: t => ui.toast(t),
   onOpenChange: open => { paused = open; missions.paused = open; snapCam = true; if (open) camMode = 'garage'; else camMode = 'chase'; setCockpit(false); },

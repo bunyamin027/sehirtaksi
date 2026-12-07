@@ -82,8 +82,15 @@ const ADMOB_TESTING = !(IS_IOS ? env.VITE_ADMOB_REWARDED_IOS : env.VITE_ADMOB_RE
 const RC_KEY = IS_IOS ? env.VITE_REVENUECAT_IOS : env.VITE_REVENUECAT_ANDROID;
 
 class NativeAds implements Ads {
+  /** Uygulama açılır açılmaz başlar: onay ve izin istemleri ilk reklamdan önce sorulur. */
   private ready = (async () => {
-    const { AdMob } = await import('@capacitor-community/admob');
+    const { AdMob, AdmobConsentStatus } = await import('@capacitor-community/admob');
+    // iOS: önce izleme izni (ATT), sonra AB/İngiltere için Google UMP onay formu (gerekiyorsa)
+    if (IS_IOS) await AdMob.requestTrackingAuthorization().catch(() => {});
+    try {
+      const info = await AdMob.requestConsentInfo();
+      if (info.isConsentFormAvailable && info.status === AdmobConsentStatus.REQUIRED) await AdMob.showConsentForm();
+    } catch (e) { console.warn('UMP', e); }
     await AdMob.initialize({ initializeForTesting: ADMOB_TESTING });
   })();
   async showRewarded(): Promise<boolean> {

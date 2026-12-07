@@ -148,7 +148,7 @@ export class Garage {
     } else {
       if (TEST_MODE) h += '<div class="gNote">Test modu: satın almalar simüle edilir, ödeme alınmaz.</div>';
       for (const p of PRODUCTS) {
-        const owned = p.kind === 'non_consumable' && (p.id === 'no_ads' ? this.s.noAds : this.s.ownedCars.includes('vip'));
+        const owned = p.kind === 'non_consumable' && (p.id === 'no_ads' ? this.s.noAds : p.id === 'vip_taxi' ? this.s.ownedCars.includes('vip') : this.s.noAds && this.s.ownedCars.includes('vip'));
         h += `<div class="gItem"><div class="gInfo"><b>${esc(p.title)}</b><small>${'desc' in p ? esc(p.desc) : 'Tek seferlik'}</small></div>
           ${owned ? '<button disabled>Sahipsin</button>' : `<button class="p" data-act="iap" data-id="${p.id}">${this.d.price(p.id)}</button>`}</div>`;
       }

@@ -8,18 +8,18 @@ export interface Task { kind: TaskKind; goal: number; progress: number; reward: 
 export interface DailyState { date: string; tasks: Task[] }
 
 const POOL: { kind: TaskKind; goal: [number, number]; reward: number; text: (g: number) => string }[] = [
-  { kind: 'trips', goal: [3, 6], reward: 600, text: g => `${g} yolculuk tamamla` },
-  { kind: 'stars3', goal: [2, 4], reward: 800, text: g => `${g} tane 3 yıldızlı yolculuk yap` },
-  { kind: 'vip', goal: [1, 2], reward: 900, text: g => `${g} VIP yolcu taşı` },
-  { kind: 'acil', goal: [1, 3], reward: 700, text: g => `${g} acil yolcuyu zamanında yetiştir` },
-  { kind: 'km', goal: [8, 20], reward: 700, text: g => `Yolcularla toplam ${g} km yol yap` },
-  { kind: 'earn', goal: [2000, 6000], reward: 800, text: g => `Bugün ₺${g.toLocaleString('tr-TR')} kazan` },
-  { kind: 'airport', goal: [1, 1], reward: 1200, text: () => 'Havalimanına yolcu götür' },
-  { kind: 'night', goal: [2, 3], reward: 700, text: g => `Gece (20:00–06:00) ${g} yolculuk yap` },
+  { kind: 'trips', goal: [3, 6], reward: 3000, text: g => `${g} yolculuk tamamla` },
+  { kind: 'stars3', goal: [2, 4], reward: 4000, text: g => `${g} tane 3 yıldızlı yolculuk yap` },
+  { kind: 'vip', goal: [1, 2], reward: 4500, text: g => `${g} VIP yolcu taşı` },
+  { kind: 'acil', goal: [1, 3], reward: 3500, text: g => `${g} acil yolcuyu zamanında yetiştir` },
+  { kind: 'km', goal: [8, 20], reward: 3500, text: g => `Yolcularla toplam ${g} km yol yap` },
+  { kind: 'earn', goal: [10000, 30000], reward: 4000, text: g => `Bugün ₺${g.toLocaleString('tr-TR')} kazan` },
+  { kind: 'airport', goal: [1, 1], reward: 6000, text: () => 'Havalimanına yolcu götür' },
+  { kind: 'night', goal: [2, 3], reward: 3500, text: g => `Gece (20:00–06:00) ${g} yolculuk yap` },
 ];
 export const taskText = (t: Task) => POOL.find(p => p.kind === t.kind)!.text(t.goal);
 
-export const STREAK_REWARDS = [200, 300, 400, 500, 750, 1000, 2000];
+export const STREAK_REWARDS = [1000, 1500, 2000, 2500, 4000, 5000, 10000];
 
 /** Bugünün görevlerini hazırla (tarih tohumlu: aynı gün herkes aynı görevi görür). */
 export function ensureDaily(s: SaveData): DailyState {
