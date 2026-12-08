@@ -10,3 +10,9 @@ ios/App/build/
 data/release/
 .env
 android/keystore.properties
+
+# mağaza çıktıları (yeniden üretilebilir)
+store/ios/raw/
+store/ios/out/
+store/ios/tmp-*/
+sehir-taksi-*.json

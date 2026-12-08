@@ -1,7 +1,7 @@
 // Görev arayüzü (önizleme tasarımı): bildirim, görev kartı, süre, para, varış ekranı.
 import { JOB_INFO, type Job, type MissionView, type Result } from '../game/missions';
 import { levelOf, type SaveData } from '../game/save';
-import { L, num, tl } from '../i18n';
+import { L, kb, num, tl } from '../i18n';
 
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (t: string) => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
@@ -30,7 +30,7 @@ export class MissionUi implements MissionView {
       const p = this.penalty();
       end.textContent = p ? L(`Emin misin? Ceza −${tl(p)}`, `Sure? Penalty −${tl(p)}`) : L('Emin misin?', 'Sure?'); end.classList.add('confirm');
       this.endArm = Date.now() + 3000;
-      setTimeout(() => { if (this.endArm && Date.now() >= this.endArm) { this.endArm = 0; end.classList.remove('confirm'); end.textContent = L('Yolculuğu bitir (X)', 'End ride (X)'); } }, 3100);
+      setTimeout(() => { if (this.endArm && Date.now() >= this.endArm) { this.endArm = 0; end.classList.remove('confirm'); end.textContent = L('Yolculuğu bitir', 'End ride') + kb('X'); } }, 3100);
     });
     $('nAccept').addEventListener('click', () => h.accept());
     $('nDecline').addEventListener('click', () => h.decline());
@@ -64,7 +64,7 @@ export class MissionUi implements MissionView {
       $('mFrom').innerHTML = esc(j.from.name) + sub(j.fromPt); $('mTo').innerHTML = esc(j.to.name) + sub(j.toPt);
       $('mFromRow').style.opacity = phase === 'pickup' ? '1' : '.45';
       $('mFare').textContent = tl(j.fare) + (j.night ? ' 🌙' : '');
-      $('mEnd').textContent = L('Yolculuğu bitir (X)', 'End ride (X)'); $('mEnd').classList.remove('confirm');
+      $('mEnd').textContent = L('Yolculuğu bitir', 'End ride') + kb('X'); $('mEnd').classList.remove('confirm');
       $('mission').classList.add('show'); $('timer').classList.add('show');
     }
     $('mDist').textContent = dist(remaining);

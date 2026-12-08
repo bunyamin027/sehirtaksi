@@ -12,6 +12,10 @@ export const LANG: Lang = detect();
 export const EN = LANG === 'en';
 export const LOCALE = EN ? 'en-US' : 'tr-TR';
 
+/** Dokunmatik cihazda klavye kısayolu ipuçları gösterilmez. */
+export const TOUCH = typeof window !== 'undefined' && (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window);
+export const kb = (k: string) => (TOUCH ? '' : ` (${k})`);
+
 /** Metni etkin dilde döndürür. */
 export const L = (tr: string, en: string) => (EN ? en : tr);
 /** Sayı biçimi (binlik ayracı dile göre). */
@@ -27,7 +31,8 @@ export function setLang(l: Lang) {
 /** index.html'deki sabit metinler: data-en (innerHTML) ve data-en-label (aria-label/placeholder). */
 export function applyStatic(root: ParentNode = document) {
   document.documentElement.lang = LANG;
+  if (EN) root.querySelectorAll<HTMLElement>('[data-en]').forEach(el => { el.innerHTML = el.dataset.en!; });
+  if (TOUCH) ['mEnd', 'nAccept', 'nDecline'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = el.textContent!.replace(/\s*\([A-Z]\)$/, ''); });
   if (!EN) return;
-  root.querySelectorAll<HTMLElement>('[data-en]').forEach(el => { el.innerHTML = el.dataset.en!; });
   root.querySelectorAll<HTMLElement>('[data-en-label]').forEach(el => { el.setAttribute('aria-label', el.dataset.enLabel!); });
 }

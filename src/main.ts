@@ -575,6 +575,7 @@ renderer.setAnimationLoop(() => {
   }
 
   input.update();
+  if (import.meta.env.DEV && dbg.auto) autopilot(dt);
   if (ready && !paused) {
     acc += dt;
     while (acc >= STEP) { prevX = car.x; prevY = car.y; prevZ = carAlt(); prevH = car.heading; car.step(STEP, input, world); fuel.burn(STEP, input.throttle); acc -= STEP; }
@@ -660,3 +661,57 @@ renderer.setAnimationLoop(() => {
 
 // test / hata ayıklama için
 Object.assign(window, { __game: { car, tiles, renderer, camera, missions, router, scene, traffic, sky, sound, garage, saveData, get taxi() { return taxi; } } });
+
+// ---------------------------------------------------------------- geliştirme: mağaza çekimi (yalnız DEV)
+// window.__dbg ile kamera, görev, saat ve otomatik sürüş kontrol edilir (scripts/shots.mjs).
+const dbg = { auto: false, rail: false, speed: 11, route: null as import('./game/router').Route | null, idx: 0, s: 0, h: NaN };
+/** Ray modu: araç rotanın üstünde birebir ilerler (video çekimi için). */
+function railStep(rt: import('./game/router').Route, dt: number) {
+  const at = (s: number) => { s = Math.max(0, Math.min(rt.length, s)); let i = 1; while (i < rt.cum.length - 1 && rt.cum[i] < s) i++;
+    const t = (s - rt.cum[i - 1]) / Math.max(1e-6, rt.cum[i] - rt.cum[i - 1]);
+    return [rt.pts[(i - 1) * 2] + (rt.pts[i * 2] - rt.pts[(i - 1) * 2]) * t, rt.pts[(i - 1) * 2 + 1] + (rt.pts[i * 2 + 1] - rt.pts[(i - 1) * 2 + 1]) * t]; };
+  const [ax, ay] = at(dbg.s + 6), [bx, by] = at(dbg.s - 2);
+  const turn = Math.abs(Math.atan2(Math.sin(Math.atan2(ay - by, ax - bx) - (Number.isNaN(dbg.h) ? 0 : dbg.h)), Math.cos(Math.atan2(ay - by, ax - bx) - (Number.isNaN(dbg.h) ? 0 : dbg.h))));
+  const v = dbg.speed * (1 - Math.min(0.55, turn * 1.5));
+  dbg.s += v * dt;
+  const [x, y] = at(dbg.s), th = Math.atan2(ay - by, ax - bx);
+  dbg.h = Number.isNaN(dbg.h) ? th : dbg.h + Math.atan2(Math.sin(th - dbg.h), Math.cos(th - dbg.h)) * Math.min(1, dt * 6);
+  car.x = x; car.y = y; car.heading = dbg.h; car.speed = v;
+  input.throttle = 0; input.brake = 0; input.steer = 0; input.handbrake = false;
+}
+let railRoute: import('./game/router').Route | null = null;
+function autopilot(dt: number) {
+  if (dbg.rail) {
+    const rt = missions.route ?? dbg.route;
+    if (rt !== railRoute || !rt || dbg.s >= rt.length - 3) {
+      if (!rt || (rt === railRoute && dbg.s >= rt.length - 3)) { const n = graph.nodes.length / 2; for (let i = 0; i < 20 && !(dbg.route = router.route(car.x, car.y, Math.floor(Math.random() * n), car.heading)); i++); }
+      railRoute = missions.route ?? dbg.route; dbg.s = 0;
+      if (railRoute) { let best = 1e9; for (let i = 0; i < railRoute.pts.length / 2; i++) { const d = Math.hypot(railRoute.pts[i * 2] - car.x, railRoute.pts[i * 2 + 1] - car.y); if (d < best) { best = d; dbg.s = railRoute.cum[i]; } } }
+    }
+    if (railRoute) railStep(railRoute, Math.min(dt, 0.05));
+    return;
+  }
+  const r = missions.route ?? dbg.route;
+  if (!r || dbg.idx >= r.pts.length / 2 - 2) {
+    const n = graph.nodes.length / 2;
+    for (let i = 0; i < 20 && !(dbg.route = router.route(car.x, car.y, Math.floor(Math.random() * n), car.heading)); i++);
+    dbg.idx = 0; if (!dbg.route) return;
+  }
+  const rt = missions.route ?? dbg.route!;
+  // en yakın noktayı ilerlet, 14 m ötesini hedefle
+  let best = 1e9, bi = 0;
+  for (let i = 0; i < rt.pts.length / 2; i++) { const d = Math.hypot(rt.pts[i * 2] - car.x, rt.pts[i * 2 + 1] - car.y); if (d < best) { best = d; bi = i; } }
+  let j = bi; while (j < rt.pts.length / 2 - 1 && Math.hypot(rt.pts[j * 2] - car.x, rt.pts[j * 2 + 1] - car.y) < 14) j++;
+  dbg.idx = rt === dbg.route ? bi : dbg.idx;
+  const ang = Math.atan2(rt.pts[j * 2 + 1] - car.y, rt.pts[j * 2] - car.x);
+  const d = Math.atan2(Math.sin(ang - car.heading), Math.cos(ang - car.heading));
+  input.steer = Math.max(-1, Math.min(1, d * 2.2));
+  const want = dbg.speed * (1 - Math.min(0.6, Math.abs(d)));
+  input.throttle = car.speed < want ? 0.8 : 0; input.brake = car.speed > want + 2 ? 0.6 : 0; input.handbrake = false;
+}
+if (import.meta.env.DEV) Object.assign(window, { __dbg: {
+  dbg, missions, car, sky, garage, ui, input, fuel, saveData,
+  cam(m: typeof camMode) { camMode = m; setCockpit(m === 'cockpit'); camera.up.set(0, 1, 0); snapCam = true; },
+  offer() { (missions as unknown as { timer: number }).timer = 0; },
+  ready: () => ready,
+} });
