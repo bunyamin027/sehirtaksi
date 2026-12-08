@@ -1,6 +1,7 @@
 // HUD: hız göstergesi + mini harita (önizlemedeki tasarım).
 import type { Poi } from '../world/format';
 import type { TileManager } from '../world/TileManager';
+import { L } from '../i18n';
 
 const MAJOR = new Set(['kale', 'muze', 'carsi', 'avm', 'otogar', 'hastane', 'universite', 'havalimani']);
 
@@ -30,7 +31,7 @@ export class Hud {
     g.fillStyle = '#fff'; g.font = '800 72px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(String(v), 125, 112);
     g.font = '700 22px system-ui, sans-serif'; g.fillStyle = reverse ? '#ff5a4f' : 'rgba(255,255,255,.6)';
-    g.fillText(reverse ? 'GERİ' : 'km/sa', 125, 154);
+    g.fillText(reverse ? L('GERİ', 'REV') : L('km/sa', 'km/h'), 125, 154);
     // yakıt çubuğu
     const low = fuel < 0.15;
     g.fillStyle = 'rgba(255,255,255,.14)'; g.beginPath(); g.roundRect(70, 186, 110, 14, 7); g.fill();

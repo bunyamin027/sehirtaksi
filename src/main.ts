@@ -27,6 +27,9 @@ import { Beacon, GpsLine } from './world/markers';
 import { Traffic } from './game/traffic';
 import { Sky, TIME_LABEL, type TimeMode } from './world/sky';
 import { Sound } from './audio/sound';
+import { L, LANG, applyStatic, num, setLang } from './i18n';
+
+applyStatic();
 
 // ---------------------------------------------------------------- şehir
 const catalog = await loadCatalog();
@@ -84,11 +87,11 @@ scene.add(ground);
 
 // ---------------------------------------------------------------- veri
 const loadingEl = document.getElementById('loading')!;
-loadingEl.textContent = `${chosen.entry.name} yükleniyor…`;
+loadingEl.textContent = L(`${chosen.entry.name} yükleniyor…`, `Loading ${chosen.entry.name}…`);
 const manifest: Manifest = await (await cachedFetch(BASE + 'manifest.json')).json();
 const graph: Graph = parseGraph(await fetchBinary(BASE + 'graph.bin'));
 await loadHeight(manifest.terrain ? BASE + manifest.terrain : undefined);
-document.getElementById('credit')!.textContent = manifest.attribution;
+document.getElementById('credit')!.textContent = L(manifest.attribution, '© OpenStreetMap contributors (ODbL)');
 
 const tiles = new TileManager(scene, BASE, manifest, VIEW, HIGH ? 3 : 2);
 tiles.shadows = HIGH;
@@ -221,8 +224,8 @@ async function rewarded(reason: string): Promise<boolean> {
 }
 const ui = new MissionUi({
   accept: () => missions.accept(), decline: () => missions.decline(),
-  double: async amount => { if (await rewarded('Ücretin 2 katı')) { missions.grantExtra(amount); ui.toast(`+₺${amount.toLocaleString('tr-TR')}`); sound.cash(); } },
-  retry: async () => { if (await rewarded('Görevi tekrar dene')) missions.retry(); else missions.giveUp(); },
+  double: async amount => { if (await rewarded(L('Ücretin 2 katı', 'Double fare'))) { missions.grantExtra(amount); ui.toast(`+₺${num(amount)}`); sound.cash(); } },
+  retry: async () => { if (await rewarded(L('Görevi tekrar dene', 'Retry the job'))) missions.retry(); else missions.giveUp(); },
   giveUp: () => missions.giveUp(),
   end: () => missions.abandon(),
 });
@@ -252,7 +255,7 @@ function applyNav() {
 }
 navBtn.onclick = () => {
   navOff = !navOff; localStorage.setItem('navOff', navOff ? '1' : '0'); applyNav();
-  ui.toast(navOff ? "GPS kapalı: yolu kendin bul, ücret +%30" : 'GPS açık');
+  ui.toast(navOff ? L('GPS kapalı: yolu kendin bul, ücret +%30', 'GPS off: find the way yourself, fare +30%') : L('GPS açık', 'GPS on'));
 };
 applyNav();
 Object.defineProperty(missions, 'crashTolerance', { get: () => (CARS.find(c => c.id === saveData.car)?.perk === 'tough' ? 2 : 1) });
@@ -277,17 +280,17 @@ async function offerStarter() {
   localStorage.setItem('starterShown', '1');
   if (missions.job) return;
   paused = true; missions.paused = true;
-  const v = await modal(`<b>🎁 Başlangıç Paketi</b><p>VIP Siyah Taksi + ₺100.000 + reklamsız</p><p class="small">Yalnız bir kez gösterilir · ${store.price('starter_pack')}</p>`,
-    [{ label: 'Belki sonra', value: 'no' }, { label: 'Satın al', value: 'yes', primary: true }]);
+  const v = await modal(L(`<b>🎁 Başlangıç Paketi</b><p>VIP Siyah Taksi + ₺100.000 + reklamsız</p><p class="small">Yalnız bir kez gösterilir · ${store.price('starter_pack')}</p>`, `<b>🎁 Starter Pack</b><p>VIP Black Cab + ₺100,000 + no ads</p><p class="small">Shown only once · ${store.price('starter_pack')}</p>`),
+    [{ label: L('Belki sonra', 'Maybe later'), value: 'no' }, { label: L('Satın al', 'Buy'), value: 'yes', primary: true }]);
   paused = garage.isOpen; missions.paused = garage.isOpen;
-  if (v === 'yes' && await store.purchase('starter_pack')) { await grant('starter_pack'); ui.toast('Başlangıç paketi açıldı'); sound.cash(); }
+  if (v === 'yes' && await store.purchase('starter_pack')) { await grant('starter_pack'); ui.toast(L('Başlangıç paketi açıldı', 'Starter pack unlocked')); sound.cash(); }
 }
 const garage = new Garage(saveData, {
   apply: applyGarage,
   wallet: () => ui.wallet(saveData),
   price: id => store.price(id),
-  purchase: async id => { const ok = await store.purchase(id); if (ok) { await grant(id); ui.toast('Satın alındı'); } return ok; },
-  restore: async () => { const owned = await store.restore(); for (const id of owned) await grant(id, true); ui.toast(owned.length ? 'Satın alımlar geri yüklendi' : 'Geri yüklenecek satın alım yok'); },
+  purchase: async id => { const ok = await store.purchase(id); if (ok) { await grant(id); ui.toast(L('Satın alındı', 'Purchased')); } return ok; },
+  restore: async () => { const owned = await store.restore(); for (const id of owned) await grant(id, true); ui.toast(owned.length ? L('Satın alımlar geri yüklendi', 'Purchases restored') : L('Geri yüklenecek satın alım yok', 'No purchases to restore')); },
   ad: rewarded,
   toast: t => ui.toast(t),
   onOpenChange: open => { paused = open; missions.paused = open; snapCam = true; if (open) camMode = 'garage'; else camMode = 'chase'; setCockpit(false); },
@@ -296,26 +299,29 @@ document.getElementById('gBtn')!.addEventListener('click', () => garage.toggle()
 
 // ---------------------------------------------------------------- künye / ayarlar
 const about = document.getElementById('about')!;
-document.getElementById('aVer')!.textContent = `Sürüm ${__APP_VERSION__} · ${Capacitor.getPlatform()} · grafik: ${HIGH ? 'yüksek' : 'düşük'}`
-  + (TEST_MODE ? ' · satın alma: test' : '') + (ADS_TEST_MODE ? ' · reklam: test' : '');
+document.getElementById('aVer')!.textContent = L(`Sürüm ${__APP_VERSION__} · ${Capacitor.getPlatform()} · grafik: ${HIGH ? 'yüksek' : 'düşük'}`, `Version ${__APP_VERSION__} · ${Capacitor.getPlatform()} · graphics: ${HIGH ? 'high' : 'low'}`)
+  + (TEST_MODE ? L(' · satın alma: test', ' · purchases: test') : '') + (ADS_TEST_MODE ? L(' · reklam: test', ' · ads: test') : '');
 const qBtn = document.getElementById('aQuality')!;
-qBtn.textContent = `Grafik: ${HIGH ? 'Yüksek' : 'Düşük'}`;
+qBtn.textContent = L(`Grafik: ${HIGH ? 'Yüksek' : 'Düşük'}`, `Graphics: ${HIGH ? 'High' : 'Low'}`);
 qBtn.onclick = () => input.onQuality?.();
 const tBtn = document.getElementById('aTime')!;
-const tLabel = () => { tBtn.textContent = `Zaman: ${TIME_LABEL[sky.mode]}`; };
+const tLabel = () => { tBtn.textContent = `${L('Zaman', 'Time')}: ${TIME_LABEL[sky.mode]}`; };
 function cycleTime() {
   const m = TIME_MODES[(TIME_MODES.indexOf(sky.mode) + 1) % TIME_MODES.length];
   sky.setMode(m); localStorage.setItem('timeMode', m); tLabel();
-  ui.toast(m === 'random' ? 'Zaman: her açılışta rastgele' : `Zaman: ${TIME_LABEL[m]}${m === 'night' ? ' · gece tarifesi %50 fazla' : ''}`);
+  ui.toast(m === 'random' ? L('Zaman: her açılışta rastgele', 'Time: random on each launch') : `${L('Zaman', 'Time')}: ${TIME_LABEL[m]}${m === 'night' ? L(' · gece tarifesi %50 fazla', ' · night fare +50%') : ''}`);
 }
 tLabel(); tBtn.onclick = cycleTime;
 const sBtn = document.getElementById('aSound')!;
-const sLabel = () => { sBtn.textContent = `Ses: ${sound.muted ? 'Kapalı' : 'Açık'}`; };
+const sLabel = () => { sBtn.textContent = L(`Ses: ${sound.muted ? 'Kapalı' : 'Açık'}`, `Sound: ${sound.muted ? 'Off' : 'On'}`); };
 sLabel(); sBtn.onclick = () => { sound.setMuted(!sound.muted); sLabel(); };
+const langBtn = document.getElementById('aLang')!;
+langBtn.textContent = L('🌐 Dil: Türkçe', '🌐 Language: English');
+langBtn.onclick = () => setLang(LANG === 'tr' ? 'en' : 'tr');
 document.getElementById('aClose')!.onclick = () => about.classList.remove('show');
 document.getElementById('aRandom')!.onclick = () => {
   about.classList.remove('show');
-  if (missions.job) { ui.toast('Önce yolculuğu bitir'); return; }
+  if (missions.job) { ui.toast(L('Önce yolculuğu bitir', 'Finish the ride first')); return; }
   stopFuelNav(); randomStart();
 };
 document.getElementById('aCity')!.onclick = () => { try { sessionStorage.setItem('pickCity', '1'); } catch { /* */ } location.reload(); };
@@ -327,17 +333,17 @@ const login = checkLogin(saveData);
 writeSave(saveData);
 if (login) {
   const el = document.getElementById('login')!;
-  document.getElementById('lDay')!.textContent = `${saveData.loginStreak}. gün · seri devam ettikçe ödül büyür`;
-  document.getElementById('lAmt')!.textContent = `₺${login.reward.toLocaleString('tr-TR')}`;
+  document.getElementById('lDay')!.textContent = L(`${saveData.loginStreak}. gün · seri devam ettikçe ödül büyür`, `Day ${saveData.loginStreak} · the reward grows as your streak continues`);
+  document.getElementById('lAmt')!.textContent = `₺${num(login.reward)}`;
   const take = async (mult: number) => {
     el.classList.remove('show');
-    if (mult === 2 && !(await rewarded('Giriş ödülü 2×'))) mult = 1;
+    if (mult === 2 && !(await rewarded(L('Giriş ödülü 2×', 'Login reward 2×')))) mult = 1;
     saveData.money += login.reward * mult; saveData.loginClaimed = saveData.lastLogin;
     writeSave(saveData); ui.wallet(saveData); sound.cash();
   };
   document.getElementById('lTake')!.onclick = () => take(1);
   const dbl = document.getElementById('lDouble')!;
-  dbl.textContent = saveData.noAds ? '2× al' : '📺 2× al';
+  dbl.textContent = saveData.noAds ? L('2× al', 'Take 2×') : L('📺 2× al', '📺 Take 2×');
   dbl.onclick = () => take(2);
   el.classList.add('show');
 }
@@ -347,7 +353,7 @@ addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     const spots = manifest.pois.filter(p => ['carsi', 'muze', 'kale', 'avm'].includes(p.type));
     const p = spots[Math.floor(Math.random() * spots.length)];
-    notify.scheduleComeback(`${p?.name ?? 'Şehirde'}'nda yolcu bekliyor`, 22);
+    notify.scheduleComeback(L(`${p?.name ?? 'Şehirde'}'nda yolcu bekliyor`, `A passenger is waiting${p?.name ? ` at ${p.name}` : ''}`), 22);
   } else notify.cancelAll();
 });
 
@@ -370,8 +376,8 @@ let fuelNav: FuelStation | null = null, fuelRouteT = 0, fuelSaveT = 0, fuelWarne
 const missionBusy = () => ['pickup', 'boarding', 'dropoff'].includes(missions.phase);
 function startFuelNav() {
   const n = nearestStation(stations, car.x, car.y);
-  if (!n) { ui.toast('Bu şehirde benzinlik verisi yok'); return; }
-  if (missionBusy()) { ui.toast('Önce yolcuyu bırak, sonra petrole git'); return; }
+  if (!n) { ui.toast(L('Bu şehirde benzinlik verisi yok', 'No gas station data in this city')); return; }
+  if (missionBusy()) { ui.toast(L('Önce yolcuyu bırak, sonra petrole git', 'Drop off the passenger first, then go refuel')); return; }
   if (missions.phase === 'offer') missions.decline();
   fuelNav = n.station; missions.noOffers = true; fuelRouteT = 0;
   beacon.show(n.station.x, n.station.y, '#2f80ed', false);
@@ -382,20 +388,21 @@ fuelBtn.onclick = () => (fuelNav ? stopFuelNav() : startFuelNav());
 async function refuelAt(st: FuelStation) {
   fuelAsked = st;
   const q = fuel.quote(saveData.money);
-  if (q.need < 0.5) { ui.toast('Depo zaten dolu'); return; }
+  if (q.need < 0.5) { ui.toast(L('Depo zaten dolu', 'Tank is already full')); return; }
   paused = true; missions.paused = true;
   const full = Math.round(q.need * PRICE_PER_L);
   const canFull = saveData.money >= full;
-  const btns = [{ label: 'Vazgeç', value: 'no' }];
-  if (q.liters >= 0.5) btns.push({ label: canFull ? `Doldur · ₺${full.toLocaleString('tr-TR')}` : `₺${q.cost.toLocaleString('tr-TR')} kadar al`, value: 'buy', primary: true } as never);
-  if (!canFull && !saveData.noAds) btns.push({ label: '📺 10 L hediye', value: 'ad' });
-  const v = await modal(`<b>⛽ ${st.name}</b><p>Depo %${Math.round(fuel.ratio * 100)} · ${q.need.toFixed(1)} L eksik<br>
-    Benzin ₺${PRICE_PER_L.toFixed(2).replace('.', ',')}/L · tam depo ${TANK_L} L ≈ 500 km</p>`, btns);
+  const btns = [{ label: L('Vazgeç', 'Cancel'), value: 'no' }];
+  if (q.liters >= 0.5) btns.push({ label: canFull ? L(`Doldur · ₺${num(full)}`, `Fill up · ₺${num(full)}`) : L(`₺${num(q.cost)} kadar al`, `Buy ₺${num(q.cost)} worth`), value: 'buy', primary: true } as never);
+  if (!canFull && !saveData.noAds) btns.push({ label: L('📺 10 L hediye', '📺 10 L free'), value: 'ad' });
+  const v = await modal(L(`<b>⛽ ${st.name}</b><p>Depo %${Math.round(fuel.ratio * 100)} · ${q.need.toFixed(1)} L eksik<br>
+    Benzin ₺${PRICE_PER_L.toFixed(2).replace('.', ',')}/L · tam depo ${TANK_L} L ≈ 500 km</p>`, `<b>⛽ ${st.name}</b><p>Tank ${Math.round(fuel.ratio * 100)}% · ${q.need.toFixed(1)} L missing<br>
+    Fuel ₺${PRICE_PER_L.toFixed(2)}/L · full tank ${TANK_L} L ≈ 500 km</p>`), btns);
   paused = garage.isOpen; missions.paused = paused;
   if (v === 'buy') {
     saveData.money -= canFull ? full : q.cost; fuel.add(canFull ? q.need : q.liters);
-    ui.toast(`Depo %${Math.round(fuel.ratio * 100)} · ${Math.round(fuel.rangeKm)} km menzil`); sound.cash();
-  } else if (v === 'ad' && await rewarded('10 L yakıt')) { fuel.add(10); ui.toast('+10 L yakıt'); }
+    ui.toast(L(`Depo %${Math.round(fuel.ratio * 100)} · ${Math.round(fuel.rangeKm)} km menzil`, `Tank ${Math.round(fuel.ratio * 100)}% · ${Math.round(fuel.rangeKm)} km range`)); sound.cash();
+  } else if (v === 'ad' && await rewarded(L('10 L yakıt', '10 L fuel'))) { fuel.add(10); ui.toast(L('+10 L yakıt', '+10 L fuel')); }
   writeSave(saveData); ui.wallet(saveData);
   if (fuel.ratio > LOW) { stopFuelNav(); fuelWarned = false; }
 }
@@ -404,13 +411,13 @@ function updateFuel(dt: number) {
   const low = fuel.ratio < LOW;
   fuelBtn.classList.toggle('show', low || !!fuelNav);
   fuelBtn.classList.toggle('nav', !!fuelNav);
-  if (low && !fuelWarned) { fuelWarned = true; ui.toast(fuel.empty ? 'Yakıt bitti! Yedekle petrole git' : `Yakıt azaldı · ${Math.round(fuel.rangeKm)} km menzil`); buzz(ImpactStyle.Medium); }
+  if (low && !fuelWarned) { fuelWarned = true; ui.toast(fuel.empty ? L('Yakıt bitti! Yedekle petrole git', 'Out of fuel! Limp to a gas station') : L(`Yakıt azaldı · ${Math.round(fuel.rangeKm)} km menzil`, `Low fuel · ${Math.round(fuel.rangeKm)} km range`)); buzz(ImpactStyle.Medium); }
   if (fuel.empty && !fuelNav && !missionBusy()) startFuelNav();
   if (fuelNav) {
     fuelRouteT -= dt;
     if (fuelRouteT <= 0) { const r = router.route(car.x, car.y, fuelNav.node, car.heading); gps.set(r?.pts ?? null, 0, { x: car.x, y: car.y }); fuelRouteT = 1.5; }
-    fuelBtn.textContent = `⛽ ${(Math.hypot(fuelNav.x - car.x, fuelNav.y - car.y) / 1000).toFixed(1)} km · iptal`;
-  } else fuelBtn.textContent = `⛽ Petrole git · %${Math.round(fuel.ratio * 100)}`;
+    fuelBtn.textContent = `⛽ ${(Math.hypot(fuelNav.x - car.x, fuelNav.y - car.y) / 1000).toFixed(1)} km · ${L('iptal', 'cancel')}`;
+  } else fuelBtn.textContent = L(`⛽ Petrole git · %${Math.round(fuel.ratio * 100)}`, `⛽ Go refuel · ${Math.round(fuel.ratio * 100)}%`);
   // herhangi bir benzinliğe gelip durunca dolum teklif et
   fuelCheckT -= dt;
   if (fuelCheckT <= 0) {
@@ -563,7 +570,7 @@ renderer.setAnimationLoop(() => {
   if (!ready) {
     // başlangıç karoları gelene kadar bekle
     const T = manifest.tileSize, k = `${Math.floor(car.x / T)}_${Math.floor(car.y / T)}`;
-    loadingEl.textContent = `Şehir yükleniyor… ${tiles.tiles.size} karo${tiles.lastError ? " · " + tiles.lastError : ""}`;
+    loadingEl.textContent = `${L('Şehir yükleniyor…', 'Loading city…')} ${tiles.tiles.size} ${L('karo', 'tiles')}${tiles.lastError ? " · " + tiles.lastError : ""}`;
     if (tiles.tiles.has(k) && tiles.loadingCount < 12) { ready = true; loadingEl.style.display = 'none'; }
   }
 
@@ -636,7 +643,7 @@ renderer.setAnimationLoop(() => {
     whereEl.classList.toggle('show', !!html);
     if (areaChanged && locator.mahalle && locator.mahalle !== prevMah && ready) {
       // yeni mahalleye girince büyük karşılama yazısı
-      bannerEl.innerHTML = `<small>${locator.ilce || manifest.name}</small>${locator.mahalle}<em>MAHALLESİ</em>`;
+      bannerEl.innerHTML = `<small>${locator.ilce || manifest.name}</small>${locator.mahalle}<em>${L('MAHALLESİ', 'NEIGHBORHOOD')}</em>`;
       bannerEl.classList.remove('show'); void bannerEl.offsetWidth; bannerEl.classList.add('show');
     }
   }
@@ -648,7 +655,7 @@ renderer.setAnimationLoop(() => {
       active && j ? (missions.phase !== 'dropoff' ? { ...j.fromPt, color: JOB_INFO[j.type].color } : { ...j.toPt, color: '#f7c600' })
         : missions.hot && !missions.inHot ? { x: missions.hot.x, y: missions.hot.y, color: '#b78cff' } : null); minimapT = 1 / 10; }
   renderer.render(scene, camera);
-  hud.tick(`${tiles.tiles.size} karo · ${renderer.info.render.calls} çizim · ${quality === 'high' ? 'yüksek' : 'düşük'} (G)${car.offRoad ? ' · yol dışı' : ''}`);
+  hud.tick(L(`${tiles.tiles.size} karo · ${renderer.info.render.calls} çizim · ${quality === 'high' ? 'yüksek' : 'düşük'} (G)${car.offRoad ? ' · yol dışı' : ''}`, `${tiles.tiles.size} tiles · ${renderer.info.render.calls} draws · ${quality === 'high' ? 'high' : 'low'} (G)${car.offRoad ? ' · off road' : ''}`));
 });
 
 // test / hata ayıklama için

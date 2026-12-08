@@ -142,6 +142,7 @@
     padding: 22px 24px; border-radius: 22px; display: none; z-index: 40; font-size: 14px; line-height: 1.5; text-align: center; }
   #about.show { display: block; } #about a { color: #f7c600; }
   .aT { font-size: 26px; font-weight: 900; color: #f7c600; letter-spacing: 1px; } .aSub { color: rgba(255,255,255,.7); margin-bottom: 4px; }
+  #about .tbtns { flex-wrap: wrap; }
   #about .small { font-size: 11px; color: rgba(255,255,255,.5); }
   /* çentikli ekranlar */
   body.touch [data-ctl=left], body.touch [data-ctl=cam], body.touch #mission { margin-left: env(safe-area-inset-left); }
@@ -215,37 +216,37 @@
 <canvas id="speedo" class="ov" width="250" height="250"></canvas>
 <div id="mini" class="ov"><canvas id="miniC" width="280" height="280"></canvas></div>
 <div id="fps" class="ov"></div>
-<div id="help" class="ov">W/↑ gaz · S/↓ fren/geri · A D yön · Boşluk el freni · C kamera · R yola dön · G grafik<br>E işi kabul · Q reddet · X işi bırak · H korna · M ses · N saat +3</div>
+<div id="help" class="ov" data-en="W/↑ gas · S/↓ brake/reverse · A D steer · Space handbrake · C camera · R back to road · G graphics<br>E accept job · Q decline · X drop job · H horn · M sound · N clock +3">W/↑ gaz · S/↓ fren/geri · A D yön · Boşluk el freni · C kamera · R yola dön · G grafik<br>E işi kabul · Q reddet · X işi bırak · H korna · M ses · N saat +3</div>
 <div id="money" class="ov card"><span>₺</span><b id="moneyV">0</b>
   <div id="clockRow"><span id="clock">17:30</span></div>
   <div id="lvlWrap"><span id="lvl">Sv 1</span><div id="lvlTrack"><div id="lvlBar"></div></div></div></div>
 <div id="where" class="ov"></div>
 <div id="banner" class="ov"></div>
-<button id="navBtn" class="ov" aria-label="GPS aç/kapat">🧭</button>
+<button id="navBtn" class="ov" aria-label="GPS aç/kapat" data-en-label="Toggle GPS">🧭</button>
 <button id="fuelBtn" class="ov"></button>
 <div id="timer" class="ov card">00:00</div>
 <div id="mission" class="ov card">
-  <div class="lbl" id="mLbl">YOLCUYU AL</div>
+  <div class="lbl" id="mLbl" data-en="PICK UP">YOLCUYU AL</div>
   <div class="row" id="mFromRow"><div class="dot" style="background:#3ccf7a"></div><span id="mFrom"></span></div>
   <div class="row"><div class="dot" style="background:#f7c600"></div><span id="mTo"></span></div>
   <div class="meta"><div class="chip y" id="mFare"></div><div class="chip" id="mDist"></div></div>
   <div id="mWarn"></div>
-  <button id="mEnd">Yolculuğu bitir (X)</button>
+  <button id="mEnd" data-en="End ride (X)">Yolculuğu bitir (X)</button>
 </div>
 <div id="notif" class="ov">
   <div class="icon"><svg width="36" height="36" viewBox="0 0 64 64"><rect x="8" y="26" width="48" height="20" rx="6" fill="#15161a"/><path d="M16 26 L22 14 H42 L48 26Z" fill="#15161a"/><rect x="24" y="6" width="16" height="7" rx="2" fill="#15161a"/><circle cx="19" cy="48" r="6" fill="#15161a" stroke="#f7c600" stroke-width="3"/><circle cx="45" cy="48" r="6" fill="#15161a" stroke="#f7c600" stroke-width="3"/></svg></div>
   <div class="body">
-    <div class="t1"><span>ŞEHİR TAKSİ · YENİ YOLCU</span><span id="nTag">Normal</span></div>
+    <div class="t1"><span data-en="CITY TAXI · NEW FARE">ŞEHİR TAKSİ · YENİ YOLCU</span><span id="nTag">Normal</span></div>
     <div id="nTitle"></div>
     <div id="nSub"></div>
   </div>
-  <div class="btns"><button id="nAccept">Kabul (E)</button><button id="nDecline">Geç (Q)</button></div>
+  <div class="btns"><button id="nAccept" data-en="Accept (E)">Kabul (E)</button><button id="nDecline" data-en="Skip (Q)">Geç (Q)</button></div>
 </div>
 <div id="toast" class="ov card"></div>
 <div id="done" class="ov"><div id="dStars"></div><div id="dBig"></div><div id="dSub"></div><div id="dInfo"></div><div id="dTasks"></div>
   <button id="dDouble" class="bigbtn">📺 2×</button></div>
-<div id="failed" class="ov card"><div class="fT">Yolcu beklemekten vazgeçti</div><div id="fSub"></div>
-  <div class="tbtns"><button id="fGiveUp">Vazgeç</button><button id="fRetry" class="p">📺 Tekrar dene</button></div></div>
+<div id="failed" class="ov card"><div class="fT" data-en="The passenger gave up waiting">Yolcu beklemekten vazgeçti</div><div id="fSub"></div>
+  <div class="tbtns"><button id="fGiveUp" data-en="Give up">Vazgeç</button><button id="fRetry" class="p" data-en="📺 Retry">📺 Tekrar dene</button></div></div>
 <div id="credit" class="ov"></div>
 <div id="touch">
   <div class="tb" data-ctl="left">◀</div>
@@ -256,29 +257,30 @@
   <div class="tb small" data-ctl="reset">↺</div>
   <div class="tb small" data-ctl="horn">📯</div>
 </div>
-<button id="gBtn" class="ov">🚕 GARAJ <small>(P)</small></button>
+<button id="gBtn" class="ov" data-en="🚕 GARAGE <small>(P)</small>">🚕 GARAJ <small>(P)</small></button>
 <div id="garage" class="ov card"></div>
-<div id="login" class="ov card"><div class="lT">Günlük giriş ödülü</div><div id="lDay"></div><div id="lAmt"></div>
-  <div class="tbtns"><button id="lTake">Al</button><button id="lDouble" class="p">📺 2× al</button></div></div>
-<button id="aBtn" class="ov" aria-label="Künye ve ayarlar">ⓘ</button>
+<div id="login" class="ov card"><div class="lT" data-en="Daily login reward">Günlük giriş ödülü</div><div id="lDay"></div><div id="lAmt"></div>
+  <div class="tbtns"><button id="lTake" data-en="Take">Al</button><button id="lDouble" class="p" data-en="📺 Take 2×">📺 2× al</button></div></div>
+<button id="aBtn" class="ov" aria-label="Künye ve ayarlar" data-en-label="About and settings">ⓘ</button>
 <div id="about" class="ov card">
-  <div class="aT">ŞEHİR TAKSİ</div>
-  <div class="aSub">Gerçek şehir. Gerçek sokaklar.</div>
-  <div class="tbtns"><button id="aCity" class="p">🏙 Şehir değiştir</button><button id="aRandom">🎲 Rastgele semtte başla</button><button id="aTime"></button><button id="aSound"></button><button id="aQuality"></button></div>
-  <p>Harita verisi <b>© OpenStreetMap katkıcıları</b>, Açık Veritabanı Lisansı (ODbL) ile.<br>
+  <div class="aT" data-en="CITY TAXI">ŞEHİR TAKSİ</div>
+  <div class="aSub" data-en="Real city. Real streets.">Gerçek şehir. Gerçek sokaklar.</div>
+  <div class="tbtns"><button id="aCity" class="p" data-en="🏙 Change city">🏙 Şehir değiştir</button><button id="aRandom" data-en="🎲 Start in a random district">🎲 Rastgele semtte başla</button><button id="aTime"></button><button id="aSound"></button><button id="aQuality"></button><button id="aLang"></button></div>
+  <p data-en="Map data <b>© OpenStreetMap contributors</b>, under the Open Database License (ODbL).<br>
+     <a href=&quot;https://www.openstreetmap.org/copyright&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>openstreetmap.org/copyright</a>">Harita verisi <b>© OpenStreetMap katkıcıları</b>, Açık Veritabanı Lisansı (ODbL) ile.<br>
      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></p>
-  <p>Yayıncı: Kahramanapp · <a href="https://kahramanapp.com/privacy" target="_blank" rel="noopener">Gizlilik politikası</a></p>
-  <p>Binalar ve yükseklikler temsilidir; gerçek yapılarla birebir aynı değildir.</p>
-  <p class="small">Araç modelleri (CC BY 4.0, sadeleştirilip logoları kaldırılarak uyarlandı):
+  <p data-en="Publisher: Kahramanapp · <a href=&quot;https://kahramanapp.com/privacy&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>Privacy policy</a>">Yayıncı: Kahramanapp · <a href="https://kahramanapp.com/privacy" target="_blank" rel="noopener">Gizlilik politikası</a></p>
+  <p data-en="Buildings and heights are representative and do not exactly match the real structures.">Binalar ve yükseklikler temsilidir; gerçek yapılarla birebir aynı değildir.</p>
+  <p class="small" data-en="Vehicle models (CC BY 4.0, simplified and adapted with logos removed): Electric: “TOGG T10F Fastback - CES2024”, ef77 · VIP: “Audi A8 Custom 2018”, everhard — sketchfab.com. <a href=&quot;https://creativecommons.org/licenses/by/4.0/&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;>License</a>. Vehicles do not represent branded products; brand names belong to their owners.">Araç modelleri (CC BY 4.0, sadeleştirilip logoları kaldırılarak uyarlandı):
      Elektrikli: “TOGG T10F Fastback - CES2024”, ef77 ·
      VIP: “Audi A8 Custom 2018”, everhard — sketchfab.com.
      <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">Lisans</a>.
      Araçlar markalı ürünleri temsil etmez; marka adları sahiplerine aittir.</p>
   <p class="small" id="aVer"></p>
-  <div class="tbtns"><button id="aClose" class="p">Kapat</button></div>
+  <div class="tbtns"><button id="aClose" class="p" data-en="Close">Kapat</button></div>
 </div>
 <div id="citySel"></div>
-<div id="loading" class="ov">Şehir yükleniyor…</div>
+<div id="loading" class="ov" data-en="Loading city…">Şehir yükleniyor…</div>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

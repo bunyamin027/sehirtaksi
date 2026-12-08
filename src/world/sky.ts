@@ -1,4 +1,5 @@
 // Gün/gece: oyuncu Gündüz / Akşam / Gece seçer, seçmezse her oturumda rastgele.
+import { EN } from '../i18n';
 // Seçilen saatten itibaren oyun saati gerçek zamanla akar; güneş konumu şehrin enlem/boylamından hesaplanır.
 import * as THREE from 'three';
 
@@ -25,7 +26,7 @@ export function sunPosition(date: Date, lat: number, lon: number) {
 }
 
 export type TimeMode = 'random' | 'day' | 'dusk' | 'night';
-export const TIME_LABEL: Record<TimeMode, string> = { random: 'Rastgele', day: 'Gündüz', dusk: 'Akşam', night: 'Gece' };
+export const TIME_LABEL: Record<TimeMode, string> = EN ? { random: 'Random', day: 'Day', dusk: 'Dusk', night: 'Night' } : { random: 'Rastgele', day: 'Gündüz', dusk: 'Akşam', night: 'Gece' };
 
 export class Sky {
   /** Yerel saat (0–24), gösterim ve günlük görevler için. */

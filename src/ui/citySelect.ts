@@ -1,18 +1,20 @@
 // Şehir seçimi: açılan şehirler OYNA / İNDİR, diğerleri YAKINDA.
 import { downloadCity, removeCity, stateOf, type Catalog, type CityEntry, type CityState } from '../world/cityStore';
+import { L } from '../i18n';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const fold = (s: string) => s.toLocaleLowerCase('tr').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ı/g, 'i');
+const EN_META = (n: number, w: 0 | 1 | 2) => L(`${n} yolcu noktası · ${['uygulamada', 'indirilecek', 'cihazda'][w]}`, `${n} pickup spots · ${['built-in', 'to download', 'on device'][w]}`);
 const ORDER: Record<CityState, number> = { play: 0, update: 1, download: 2, soon: 3 };
 
 export function pickCity(cat: Catalog, current: string | null): Promise<{ slug: string; entry: CityEntry }> {
   const root = document.getElementById('citySel')!;
   root.innerHTML = `
-    <div class="csHead"><div><div class="csSub">ŞEHİR SEÇ</div><b>Nerede taksi çalıştıracaksın?</b></div>
+    <div class="csHead"><div><div class="csSub">${L('ŞEHİR SEÇ', 'CHOOSE A CITY')}</div><b>${L('Nerede taksi çalıştıracaksın?', 'Where will you drive your cab?')}</b></div>
       ${current ? '<button class="gX" data-act="close">✕</button>' : ''}</div>
-    <input class="csFind" type="search" placeholder="İl ara…" autocomplete="off">
+    <input class="csFind" type="search" placeholder="${L('İl ara…', 'Search city…')}" autocomplete="off">
     <div class="csList"></div>
-    <div class="csFoot">Harita verisi © OpenStreetMap katkıcıları (ODbL)</div>`;
+    <div class="csFoot">${L('Harita verisi © OpenStreetMap katkıcıları (ODbL)', 'Map data © OpenStreetMap contributors (ODbL)')}</div>`;
   const list = root.querySelector<HTMLElement>('.csList')!;
   const find = root.querySelector<HTMLInputElement>('.csFind')!;
   const busy = new Map<string, AbortController>();
@@ -26,18 +28,18 @@ export function pickCity(cat: Catalog, current: string | null): Promise<{ slug: 
       .sort((a, b) => ORDER[a.s] - ORDER[b.s] || a.c.plate - b.c.plate);
     list.innerHTML = rows.map(({ k, c, s }) => {
       const dl = busy.has(k);
-      const btn = dl ? `<button data-act="cancel" data-id="${k}">İptal</button>`
-        : s === 'play' ? `<button class="p" data-act="play" data-id="${k}">OYNA ▸</button>`
-        : s === 'update' ? `<button class="p" data-act="dl" data-id="${k}">GÜNCELLE</button>`
-        : s === 'download' ? `<button class="p" data-act="dl" data-id="${k}">İNDİR · ${c.sizeMB.toFixed(0)} MB</button>`
-        : '<button disabled>YAKINDA</button>';
-      const del = !c.bundled && (s === 'play' || s === 'update') && !dl ? `<button class="csDel" data-act="del" data-id="${k}" title="Paketi sil">🗑</button>` : '';
-      const meta = s === 'soon' ? '' : `${c.pois} yolcu noktası · ${c.bundled ? 'uygulamada' : s === 'download' ? 'indirilecek' : 'cihazda'}`;
+      const btn = dl ? `<button data-act="cancel" data-id="${k}">${L('İptal', 'Cancel')}</button>`
+        : s === 'play' ? `<button class="p" data-act="play" data-id="${k}">${L('OYNA ▸', 'PLAY ▸')}</button>`
+        : s === 'update' ? `<button class="p" data-act="dl" data-id="${k}">${L('GÜNCELLE', 'UPDATE')}</button>`
+        : s === 'download' ? `<button class="p" data-act="dl" data-id="${k}">${L('İNDİR', 'DOWNLOAD')} · ${c.sizeMB.toFixed(0)} MB</button>`
+        : `<button disabled>${L('YAKINDA', 'SOON')}</button>`;
+      const del = !c.bundled && (s === 'play' || s === 'update') && !dl ? `<button class="csDel" data-act="del" data-id="${k}" title="${L('Paketi sil', 'Delete package')}">🗑</button>` : '';
+      const meta = s === 'soon' ? '' : EN_META(c.pois, c.bundled ? 0 : s === 'download' ? 1 : 2);
       return `<div class="csRow${k === current ? ' cur' : ''}${s === 'soon' ? ' soon' : ''}" data-k="${k}">
         <span class="csPlate">${String(c.plate).padStart(2, '0')}</span>
         <div class="csInfo"><b>${esc(c.name)}</b><small>${meta}</small><div class="csBar"${dl ? '' : ' hidden'}><i></i></div></div>
         ${del}${btn}</div>`;
-    }).join('') || '<div class="csEmpty">Sonuç yok</div>';
+    }).join('') || `<div class="csEmpty">${L('Sonuç yok', 'No results')}</div>`;
   };
   render();
   find.oninput = render;
@@ -53,7 +55,7 @@ export function pickCity(cat: Catalog, current: string | null): Promise<{ slug: 
       if (act === 'play') { root.classList.remove('show'); resolve({ slug: id, entry: c }); return; }
       if (act === 'cancel') { busy.get(id)?.abort(); return; }
       if (act === 'del') {
-        if (!confirm(`${c.name} paketi silinsin mi? (${c.sizeMB.toFixed(0)} MB yer açılır, tekrar indirilebilir)`)) return;
+        if (!confirm(L(`${c.name} paketi silinsin mi? (${c.sizeMB.toFixed(0)} MB yer açılır, tekrar indirilebilir)`, `Delete the ${c.name} package? (frees ${c.sizeMB.toFixed(0)} MB, can be downloaded again)`))) return;
         await removeCity(id, c); render(); return;
       }
       if (act === 'dl') {
@@ -63,12 +65,12 @@ export function pickCity(cat: Catalog, current: string | null): Promise<{ slug: 
             const row = list.querySelector<HTMLElement>(`[data-k="${id}"]`);
             if (!row) return;
             row.querySelector<HTMLElement>('.csBar i')!.style.width = `${(d / t) * 100}%`;
-            row.querySelector('small')!.textContent = `İndiriliyor… %${Math.floor((d / t) * 100)}`;
+            row.querySelector('small')!.textContent = L(`İndiriliyor… %${Math.floor((d / t) * 100)}`, `Downloading… ${Math.floor((d / t) * 100)}%`);
           }, ctl.signal);
           busy.delete(id); render();
         } catch (err) {
           busy.delete(id); render();
-          if (!ctl.signal.aborted) alert(`${c.name} indirilemedi. İnternet bağlantını kontrol edip tekrar dene; kaldığı yerden devam eder.`);
+          if (!ctl.signal.aborted) alert(L(`${c.name} indirilemedi. İnternet bağlantını kontrol edip tekrar dene; kaldığı yerden devam eder.`, `${c.name} could not be downloaded. Check your connection and try again; it resumes where it left off.`));
           console.warn('indirme', err);
         }
       }

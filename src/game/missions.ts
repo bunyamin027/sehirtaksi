@@ -4,13 +4,14 @@ import type { Poi } from '../world/format';
 import type { Beacon, GpsLine } from '../world/markers';
 import { projectOnRoute, type Route, type Router } from './router';
 import { levelOf, save, type SaveData } from './save';
+import { L, num } from '../i18n';
 
 export type JobType = 'normal' | 'acil' | 'vip' | 'havalimani';
 export const JOB_INFO: Record<JobType, { label: string; mult: number; speed: number; color: string }> = {
   normal: { label: 'Normal', mult: 1, speed: 8.5, color: '#3ccf7a' },
-  acil: { label: 'ACİL +%30', mult: 1.3, speed: 11, color: '#ff5a4f' },
+  acil: { label: L('ACİL +%30', 'URGENT +30%'), mult: 1.3, speed: 11, color: '#ff5a4f' },
   vip: { label: 'VIP ×2', mult: 2, speed: 8.5, color: '#b78cff' },
-  havalimani: { label: 'HAVALİMANI', mult: 1, speed: 10, color: '#4fb3ff' },
+  havalimani: { label: L('HAVALİMANI', 'AIRPORT'), mult: 1, speed: 10, color: '#4fb3ff' },
 };
 /** Taksimetre: açılış + km başı (TL). Gece (22:00–06:00) tarifesi %50 fazla. Havalimanı ek ücreti. */
 export const TARIFF = { open: 200, perKm: 100, night: 1.5, airport: 250 };
@@ -92,7 +93,7 @@ export class Missions {
     this.hot = { name: p.name, x: p.x, y: p.y }; this.hotServed = 0;
     this.hotT = 240 + this.rand() * 120;
     this.onEvent?.('hotspot');
-    if (this.phase === 'idle') this.view.toast(`📍 ${p.name} semtinde yolcu yoğunluğu var`);
+    if (this.phase === 'idle') this.view.toast(L(`📍 ${p.name} semtinde yolcu yoğunluğu var`, `📍 Busy area: ${p.name}`));
   }
 
   accept() {
@@ -123,7 +124,7 @@ export class Missions {
     this.data.money -= fee; save(this.data); this.view.wallet(this.data);
     if (this.phase === 'dropoff') { const d = this.door(); this.beacon.placePerson(d.x, d.y); this.beacon.walkTo(d.x + 4, d.y + 4, 1.6, true); }
     this.streak = 0; this.clearTarget(); this.view.hideActive();
-    this.view.toast(fee ? `Yolculuk bitirildi · ceza −₺${fee.toLocaleString('tr-TR')}` : 'Yolculuk bitirildi');
+    this.view.toast(fee ? L(`Yolculuk bitirildi · ceza −₺${num(fee)}`, `Ride ended · penalty −₺${num(fee)}`) : L('Yolculuk bitirildi', 'Ride ended'));
     this.job = null; this.phase = 'idle'; this.timer = 40;
   }
 
@@ -238,7 +239,7 @@ export class Missions {
         this.timer -= dt;
         if (this.timer <= 0) {
           this.phase = 'idle'; this.timer = this.nextWait();
-          if (this.hot && !this.inHot) this.view.toast(`📍 Yolcu yoğunluğu: ${this.hot.name}`);
+          if (this.hot && !this.inHot) this.view.toast(L(`📍 Yolcu yoğunluğu: ${this.hot.name}`, `📍 Busy area: ${this.hot.name}`));
         }
         return;
     }
@@ -270,7 +271,7 @@ export class Missions {
       this.backT = pr.d < 15 && dot < -0.5 && c.speed > 4 ? this.backT + dt : 0;
       if ((this.offT > 0.6 || this.backT > 1.5 || pr.d > 35) && this.rerouteCd <= 0) {
         this.reroute(); this.offT = this.backT = 0;
-        if (!this.gps.hidden) { this.rerouteMsg = 3; this.view.toast('↻ Rotadan çıktın, yeni rota oluşturuldu'); this.onEvent?.('reroute'); }
+        if (!this.gps.hidden) { this.rerouteMsg = 3; this.view.toast(L('↻ Rotadan çıktın, yeni rota oluşturuldu', '↻ Off route, recalculating')); this.onEvent?.('reroute'); }
       } else {
         if (pr.seg !== this.progress || this.gpsCd <= 0) { this.progress = pr.seg; this.drawGps(); this.gpsCd = 0.25; }
         remaining = Math.max(0, this.route.length - pr.along);
@@ -285,13 +286,13 @@ export class Missions {
       return;
     }
     this.rerouteMsg -= dt;
-    const warn = this.inWrongWay ? 'TERS YÖN!' : this.backT > 0.5 ? 'Yanlış yön, geri dön' : this.rerouteMsg > 0 ? 'Yeni rota' : c.offRoad ? 'Yol dışı' : '';
+    const warn = this.inWrongWay ? L('TERS YÖN!', 'WRONG WAY!') : this.backT > 0.5 ? L('Yanlış yön, geri dön', 'Wrong direction, turn around') : this.rerouteMsg > 0 ? L('Yeni rota', 'New route') : c.offRoad ? L('Yol dışı', 'Off road') : '';
     this.view.active(j, this.phase === 'dropoff' ? 'dropoff' : 'pickup', remaining, this.timeLeft, warn);
 
     // yolcu araca yürüyor: araç kıpırdarsa beklemeye döner
     if (this.phase === 'boarding') {
       if (c.kmh > 3 || Math.hypot(c.x - this.boardFrom.x, c.y - this.boardFrom.y) > 2) {
-        this.beacon.stopWalk(); this.phase = 'pickup'; this.view.toast('Yolcu binmeden hareket ettin, dur');
+        this.beacon.stopWalk(); this.phase = 'pickup'; this.view.toast(L('Yolcu binmeden hareket ettin, dur', 'You moved before the passenger got in, stop'));
       }
       return;
     }
@@ -300,18 +301,18 @@ export class Missions {
     const t = this.target();
     const close = Math.hypot(t.x - c.x, t.y - c.y) < 16;
     if (close && c.kmh < 4) this.stopT += dt; else this.stopT = 0;
-    if (close && this.stopT === 0 && c.kmh >= 4) this.view.toast(this.phase === 'pickup' ? 'Dur, yolcu gelsin' : 'Dur, yolcu insin');
+    if (close && this.stopT === 0 && c.kmh >= 4) this.view.toast(this.phase === 'pickup' ? L('Dur, yolcu gelsin', 'Stop for the passenger') : L('Dur, yolcu insin', 'Stop to let them out'));
     if (this.stopT > 0.5) {
       this.stopT = 0;
       if (this.phase === 'pickup') {
         // yolcu kaldırımdan kapıya yürür, sonra biner
         this.phase = 'boarding'; this.boardFrom = { x: c.x, y: c.y };
         const d = this.door();
-        this.view.toast('Yolcu geliyor…');
+        this.view.toast(L('Yolcu geliyor…', 'Passenger coming…'));
         this.beacon.walkTo(d.x, d.y, 2.2, true, () => {
           if (this.phase !== 'boarding' || this.job !== j) return;
           this.phase = 'dropoff';
-          this.view.toast(`Yolcu bindi → ${j.to.name}`); this.onEvent?.('pickup');
+          this.view.toast(L(`Yolcu bindi → ${j.to.name}`, `Passenger in → ${j.to.name}`)); this.onEvent?.('pickup');
           this.setTarget();
         });
       } else {
@@ -330,9 +331,9 @@ export class Missions {
     const late = this.timeLeft < 0;
     const reasons: string[] = [];
     let stars = 3;
-    if (late) { stars--; reasons.push('Geç kaldın'); }
-    if (crashes >= (j.type === 'vip' ? 1 : 2) * this.crashTolerance) { stars--; reasons.push(`${crashes} çarpma`); }
-    if (this.wrongWayEvents > 0 || this.offRoadT > 8) { stars--; reasons.push(this.wrongWayEvents ? 'Ters yön' : 'Yol dışı'); }
+    if (late) { stars--; reasons.push(L('Geç kaldın', 'Late')); }
+    if (crashes >= (j.type === 'vip' ? 1 : 2) * this.crashTolerance) { stars--; reasons.push(L(`${crashes} çarpma`, `${crashes} crashes`)); }
+    if (this.wrongWayEvents > 0 || this.offRoadT > 8) { stars--; reasons.push(this.wrongWayEvents ? L('Ters yön', 'Wrong way') : L('Yol dışı', 'Off road')); }
     stars = Math.max(1, stars);
     const bonus = late ? 0 : Math.round(j.fare * 0.25 * Math.min(1, this.timeLeft / j.timeLimit * 2) / 5) * 5;
     const base = late ? Math.round(j.fare * 0.6) : j.fare;

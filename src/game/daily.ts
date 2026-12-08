@@ -2,20 +2,21 @@
 import { rng } from '../world/format';
 import { today, type SaveData } from './save';
 import type { JobType } from './missions';
+import { L, num } from '../i18n';
 
 export type TaskKind = 'trips' | 'stars3' | 'vip' | 'acil' | 'km' | 'earn' | 'airport' | 'night';
 export interface Task { kind: TaskKind; goal: number; progress: number; reward: number; claimed: boolean }
 export interface DailyState { date: string; tasks: Task[] }
 
 const POOL: { kind: TaskKind; goal: [number, number]; reward: number; text: (g: number) => string }[] = [
-  { kind: 'trips', goal: [3, 6], reward: 3000, text: g => `${g} yolculuk tamamla` },
-  { kind: 'stars3', goal: [2, 4], reward: 4000, text: g => `${g} tane 3 yıldızlı yolculuk yap` },
-  { kind: 'vip', goal: [1, 2], reward: 4500, text: g => `${g} VIP yolcu taşı` },
-  { kind: 'acil', goal: [1, 3], reward: 3500, text: g => `${g} acil yolcuyu zamanında yetiştir` },
-  { kind: 'km', goal: [8, 20], reward: 3500, text: g => `Yolcularla toplam ${g} km yol yap` },
-  { kind: 'earn', goal: [10000, 30000], reward: 4000, text: g => `Bugün ₺${g.toLocaleString('tr-TR')} kazan` },
-  { kind: 'airport', goal: [1, 1], reward: 6000, text: () => 'Havalimanına yolcu götür' },
-  { kind: 'night', goal: [2, 3], reward: 3500, text: g => `Gece (20:00–06:00) ${g} yolculuk yap` },
+  { kind: 'trips', goal: [3, 6], reward: 3000, text: g => L(`${g} yolculuk tamamla`, `Complete ${g} rides`) },
+  { kind: 'stars3', goal: [2, 4], reward: 4000, text: g => L(`${g} tane 3 yıldızlı yolculuk yap`, `Get ${g} three-star rides`) },
+  { kind: 'vip', goal: [1, 2], reward: 4500, text: g => L(`${g} VIP yolcu taşı`, `Drive ${g} VIP passengers`) },
+  { kind: 'acil', goal: [1, 3], reward: 3500, text: g => L(`${g} acil yolcuyu zamanında yetiştir`, `Deliver ${g} urgent passengers on time`) },
+  { kind: 'km', goal: [8, 20], reward: 3500, text: g => L(`Yolcularla toplam ${g} km yol yap`, `Drive ${g} km with passengers`) },
+  { kind: 'earn', goal: [10000, 30000], reward: 4000, text: g => L(`Bugün ₺${num(g)} kazan`, `Earn ₺${num(g)} today`) },
+  { kind: 'airport', goal: [1, 1], reward: 6000, text: () => L('Havalimanına yolcu götür', 'Take a passenger to the airport') },
+  { kind: 'night', goal: [2, 3], reward: 3500, text: g => L(`Gece (20:00–06:00) ${g} yolculuk yap`, `Complete ${g} rides at night (20:00–06:00)`) },
 ];
 export const taskText = (t: Task) => POOL.find(p => p.kind === t.kind)!.text(t.goal);
 
