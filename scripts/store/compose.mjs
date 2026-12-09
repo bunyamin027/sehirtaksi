@@ -60,6 +60,20 @@ async function render(html, W, H, file) {
   writeFileSync(file, Buffer.from(r.data, 'base64')); console.log('✓', file);
 }
 
+// Play: node scripts/store/compose.mjs play → store/play/<dil>/shot-N.png (1920×1080, iPhone hamlarından) + feature-1024x500.png
+if (process.argv[2] === 'play') {
+  for (const lang of ['tr', 'en']) {
+    const dir = `store/play/${lang}`; mkdirSync(dir, { recursive: true }); let n = 0;
+    for (const sc of ORDER) {
+      const f = `${RAW}/iphone-${lang}-${sc}.png`; if (!existsSync(f)) continue;
+      await render(shotHtml(1920, 1080, uri(f), CAP[lang][sc]), 1920, 1080, `${dir}/shot-${++n}.png`);
+    }
+    const hdr = `${RAW}/search-${lang}-drive.png`;
+    if (existsSync(hdr)) await render(heroHtml(1024, 500, uri(hdr), HERO[lang], true), 1024, 500, `${dir}/feature-1024x500.png`);
+  }
+  s.close(); process.exit(0);
+}
+
 for (const lang of ['tr', 'en']) {
   for (const [dev, [W, H]] of Object.entries(SIZES)) {
     const dir = `${OUT}/${lang}/${dev}`; mkdirSync(dir, { recursive: true });
