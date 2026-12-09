@@ -290,6 +290,8 @@ const garage = new Garage(saveData, {
   wallet: () => ui.wallet(saveData),
   price: id => store.price(id),
   purchase: async id => { const ok = await store.purchase(id); if (ok) { await grant(id); ui.toast(L('Satın alındı', 'Purchased')); } return ok; },
+  privacyRequired: () => ads.privacyRequired?.() ?? false,
+  showPrivacy: async () => { await ads.showPrivacy?.(); },
   restore: async () => { const owned = await store.restore(); for (const id of owned) await grant(id, true); ui.toast(owned.length ? L('Satın alımlar geri yüklendi', 'Purchases restored') : L('Geri yüklenecek satın alım yok', 'No purchases to restore')); },
   ad: rewarded,
   toast: t => ui.toast(t),

@@ -6,7 +6,12 @@
 //   Notify → @capacitor/local-notifications
 import { PRODUCTS, type ProductId } from '../game/catalog';
 
-export interface Ads { showRewarded(reason: string): Promise<boolean> }
+export interface Ads {
+  showRewarded(reason: string): Promise<boolean>;
+  /** AB/İngiltere: reklam onayını değiştirme girişi gerekiyorsa true (UMP) */
+  privacyRequired?(): boolean;
+  showPrivacy?(): Promise<void>;
+}
 export interface Store {
   price(id: ProductId): string;
   purchase(id: ProductId): Promise<boolean>;
@@ -82,6 +87,12 @@ const ADMOB_TESTING = !(IS_IOS ? env.VITE_ADMOB_REWARDED_IOS : env.VITE_ADMOB_RE
 const RC_KEY = IS_IOS ? env.VITE_REVENUECAT_IOS : env.VITE_REVENUECAT_ANDROID;
 
 class NativeAds implements Ads {
+  private privacy = false;
+  privacyRequired() { return this.privacy; }
+  async showPrivacy() {
+    const { AdMob } = await import('@capacitor-community/admob');
+    await AdMob.showPrivacyOptionsForm().catch(e => console.warn('UMP', e));
+  }
   /** Uygulama açılır açılmaz başlar: onay ve izin istemleri ilk reklamdan önce sorulur. */
   private ready = (async () => {
     const { AdMob, AdmobConsentStatus } = await import('@capacitor-community/admob');
@@ -90,6 +101,8 @@ class NativeAds implements Ads {
     try {
       const info = await AdMob.requestConsentInfo();
       if (info.isConsentFormAvailable && info.status === AdmobConsentStatus.REQUIRED) await AdMob.showConsentForm();
+      const after = await AdMob.requestConsentInfo();
+      this.privacy = after.privacyOptionsRequirementStatus === 'REQUIRED';
     } catch (e) { console.warn('UMP', e); }
     await AdMob.initialize({ initializeForTesting: ADMOB_TESTING });
   })();

@@ -13,6 +13,8 @@ export interface GarageDeps {
   wallet(): void;                                  // para göstergesini tazele
   purchase(id: ProductId): Promise<boolean>;
   restore(): Promise<void>;
+  privacyRequired(): boolean;
+  showPrivacy(): Promise<void>;
   price(id: ProductId): string;
   ad(reason: string): Promise<boolean>;
   toast(t: string): void;
@@ -87,6 +89,7 @@ export class Garage {
       }
       case 'iap': if (await this.d.purchase(id as ProductId)) this.persist(); break;
       case 'restore': await this.d.restore(); this.persist(); break;
+      case 'privacy': await this.d.showPrivacy(); break;
     }
   }
 
@@ -153,6 +156,7 @@ export class Garage {
           ${owned ? `<button disabled>${L('Sahipsin', 'Owned')}</button>` : `<button class="p" data-act="iap" data-id="${p.id}">${this.d.price(p.id)}</button>`}</div>`;
       }
       h += `<button class="gLink" data-act="restore">${L('Satın alımları geri yükle', 'Restore purchases')}</button>`;
+      if (this.d.privacyRequired()) h += `<button class="gLink" data-act="privacy">${L('Gizlilik seçenekleri', 'Privacy options')}</button>`;
     }
     this.body.innerHTML = h;
   }
