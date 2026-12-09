@@ -17,7 +17,7 @@ android {
     defaultConfig {
         applicationId "com.kahramanapp.sehirtaksi"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode 3
+        versionCode 4
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -39,7 +39,7 @@ android {
     buildTypes {
         release {
             if (ksFile.exists()) signingConfig signingConfigs.release
-            minifyEnabled true
+            minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
