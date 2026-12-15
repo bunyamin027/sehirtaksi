@@ -88,6 +88,7 @@ const RC_KEY = IS_IOS ? env.VITE_REVENUECAT_IOS : env.VITE_REVENUECAT_ANDROID;
 
 class NativeAds implements Ads {
   private privacy = false;
+  private npa = false;
   privacyRequired() { return this.privacy; }
   async showPrivacy() {
     const { AdMob } = await import('@capacitor-community/admob');
@@ -97,8 +98,13 @@ class NativeAds implements Ads {
   private ready = (async () => {
     const { AdMob, AdmobConsentStatus } = await import('@capacitor-community/admob');
     // iOS: önce izleme izni (ATT), sonra AB/İngiltere için Google UMP onay formu (gerekiyorsa)
-    if (IS_IOS) await AdMob.requestTrackingAuthorization().catch(() => {});
-    try {
+    if (IS_IOS) {
+      await AdMob.requestTrackingAuthorization().catch(() => {});
+      const st = await AdMob.trackingAuthorizationStatus().catch(() => ({ status: 'denied' }));
+      this.npa = st.status !== 'authorized';
+    }
+    // İzleme reddedildiyse: onay formu gösterme, yalnızca kişiselleştirilmemiş reklam iste
+    if (!this.npa) try {
       const info = await AdMob.requestConsentInfo();
       if (info.isConsentFormAvailable && info.status === AdmobConsentStatus.REQUIRED) await AdMob.showConsentForm();
       const after = await AdMob.requestConsentInfo();
@@ -110,7 +116,7 @@ class NativeAds implements Ads {
     const { AdMob, RewardAdPluginEvents } = await import('@capacitor-community/admob');
     try {
       await this.ready;
-      await AdMob.prepareRewardVideoAd({ adId: ADMOB_REWARDED, isTesting: ADMOB_TESTING });
+      await AdMob.prepareRewardVideoAd({ adId: ADMOB_REWARDED, isTesting: ADMOB_TESTING, npa: this.npa });
     } catch { return false; }
     return new Promise(resolve => {
       let rewarded = false; const hs: { remove(): Promise<void> }[] = [];
