@@ -19,6 +19,7 @@
   #loading { inset: 0; display: flex; align-items: center; justify-content: center; background: #15161a; color: #f7c600;
     font-size: 22px; font-weight: 800; letter-spacing: 1px; }
   /* görev arayüzü */
+  button { font-family: inherit; }
   .card { background: rgba(18,20,26,.86); color: #fff; box-shadow: 0 14px 40px rgba(0,0,0,.35); }
   #money { right: 16px; top: 30px; padding: 8px 16px; border-radius: 16px; font-size: 24px; font-weight: 800; text-align: right; }
   #money span { color: #f7c600; }
@@ -45,6 +46,8 @@
   #navBtn.off { background: #c0392b; }
   #mission small { display: block; font-size: 10.5px; font-weight: 600; opacity: .7; margin-top: 1px; }
   body.touch #banner { font-size: 26px; top: 22%; }
+  body.touch #navBtn, body.touch #aBtn { border: 2px solid rgba(255,255,255,.18); background: rgba(18,20,26,.62); padding: 0; box-sizing: border-box; }
+  body.touch #navBtn.off { background: #c0392b; }
   body.touch #navBtn { top: 10px; right: auto; left: 196px; width: 52px; height: 52px; border-radius: 16px; font-size: 20px; margin-left: env(safe-area-inset-left); }
   @keyframes wpop { 0% { transform: translateX(-50%) scale(.85); opacity: .3; } 100% { transform: translateX(-50%) scale(1); opacity: 1; } }
   #timer { left: 50%; top: 62px; transform: translateX(-50%); padding: 6px 20px; border-radius: 14px; font-size: 28px; font-weight: 800;
@@ -95,8 +98,21 @@
   .tbtns button { border: 0; border-radius: 12px; padding: 10px 16px; font-size: 15px; font-weight: 800; cursor: pointer; background: #3a3d44; color: #fff; }
   .tbtns button.p { background: #f7c600; color: #15161a; }
   /* test modu reklam / satın alma */
-  .tmodal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 50; }
+  .tmodal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 50; }
   .tbox { background: #1b1d23; color: #fff; padding: 22px 24px; border-radius: 20px; max-width: 340px; text-align: center; font-size: 15px; }
+  .spin { width: 26px; height: 26px; margin: 0 auto 12px; border-radius: 50%; border: 3px solid rgba(255,255,255,.2); border-top-color: #f7c600; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .cT { font-size: 21px; font-weight: 900; color: #f7c600; margin-bottom: 8px; }
+  .cRow { display: flex; gap: 12px; align-items: center; text-align: left; font-size: 14px; line-height: 1.35; padding: 5px 0; } .cRow span { font-size: 22px; flex: none; }
+  .cRow b { color: #f7c600; }
+  .loadErr { text-align: center; } .loadErr p { font-size: 14px; font-weight: 500; letter-spacing: 0; color: rgba(255,255,255,.75); margin: 8px 0 0; }
+  /* açık panel varken arkadaki sürüş düğmeleri ve göstergeler görünmesin, ekran kararsın */
+  #login, #about, #failed { background: #1b1d23; } #garage { background: #17191f; }
+  #login, #about { box-shadow: 0 0 0 200vmax rgba(0,0,0,.6); }
+  body.paused #touch, body.paused #notif, body.paused #mission, body.paused #speedo, body.paused #toast:not(.show) { visibility: hidden; }
+  body.garage #mini, body.garage #money, body.garage #gBtn, body.garage #aBtn, body.garage #navBtn, body.garage #fuelBtn, body.garage #where, body.garage #timer { visibility: hidden; }
+  #toast { z-index: 70; } #notif { z-index: 6; }
+  .aX { position: sticky; top: 0; float: right; margin: -8px -10px 0 0; border: 0; width: 38px; height: 38px; border-radius: 12px; background: #3a3d44; color: #fff; font-size: 17px; cursor: pointer; }
   .tbox .small { font-size: 12px; color: #aaa; }
   .tad { position: fixed; inset: 0; background: #0b0b0e; color: #fff; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
   .tadT { letter-spacing: 3px; font-weight: 800; color: #f7c600; } .tadN { font-size: 90px; font-weight: 900; } .tadR { color: #aaa; }
@@ -148,7 +164,7 @@
   body.touch [data-ctl=left], body.touch [data-ctl=cam], body.touch #mission { margin-left: env(safe-area-inset-left); }
   body.touch [data-ctl=right], body.touch [data-ctl=reset] { margin-left: env(safe-area-inset-left); }
   body.touch [data-ctl=gas], body.touch [data-ctl=brake], body.touch [data-ctl=horn], body.touch #mini, body.touch #money, body.touch #gBtn, body.touch #aBtn, body.touch #garage { margin-right: env(safe-area-inset-right); }
-  body.touch .tb { margin-bottom: env(safe-area-inset-bottom); }
+  body.touch .tb:not(.small) { margin-bottom: env(safe-area-inset-bottom); }
   #credit { top: auto; bottom: 4px; right: 50%; transform: translateX(50%); font-size: 10px; }
   /* dokunmatik */
   /* ---- telefon (yatay) yerleşimi ----
@@ -158,7 +174,19 @@
   body.touch #touch { display: block; }
   body.touch #help, body.touch #fps { display: none; }
   body.touch #mission { top: 70px; left: 16px; width: 228px; padding: 10px 12px; border-radius: 16px; }
-  body.touch #mission .row { font-size: 14px; }
+  body.touch #mission .row { font-size: 14px; margin: 3px 0; }
+  body.touch #mission .lbl { margin-bottom: 4px; padding-right: 34px; letter-spacing: 1px; }
+  body.touch #mission .meta { margin-top: 8px; }
+  /* yolculuğu bitir: direksiyonun üstüne düşüyordu, kartın köşesinde küçük çarpı oldu */
+  body.touch #mEnd { position: absolute; top: 2px; right: 2px; width: auto; min-width: 38px; height: 38px; margin: 0; padding: 0 12px; border-radius: 14px; font-size: 14px; background: transparent; }
+  body.touch #mEnd.confirm { background: #ff5a4f; }
+  body.touch #notif { left: calc(16px + env(safe-area-inset-left)); top: 70px; transform: translateY(-20px); box-sizing: border-box; padding: 10px 12px; gap: 12px;
+    width: min(540px, calc(100vw - 236px - env(safe-area-inset-left) - env(safe-area-inset-right))); }
+  body.touch #notif.show { transform: none; }
+  body.touch #notif .icon { width: 44px; height: 44px; }
+  body.touch #notif button { min-width: 84px; min-height: 40px; }
+  body.touch #dStars { font-size: 34px; } body.touch #dBig { font-size: 54px; line-height: 1.05; } body.touch #dSub { font-size: 17px; } body.touch #dInfo { font-size: 13px; }
+  body.touch .bigbtn { margin-top: 10px; padding: 10px 16px; font-size: 15px; } body.touch #done { width: min(420px, calc(100vw - 440px)); min-width: 260px; }
   body.touch #where { top: 8px; padding: 4px 14px; }
   body.touch #where b { font-size: 14px; } body.touch #where small { font-size: 10px; }
   /* süre görev kartının içinde (yolu kapatmasın) */
@@ -172,19 +200,20 @@
   body.touch #fuelBtn { left: auto; right: 16px; top: 178px; transform: none; font-size: 12px; padding: 6px 10px; margin-right: env(safe-area-inset-right); }
   body.touch #aBtn { top: 10px; bottom: auto; right: auto; left: 136px; width: 52px; height: 52px; border-radius: 16px; font-size: 20px; }
   /* hız + yakıt: fren pedalının üstünde, yolun dışında */
-  body.touch #speedo { right: 112px; left: auto; transform: none; bottom: 136px; top: auto; width: 96px; height: 96px; margin-right: env(safe-area-inset-right); }
+  body.touch #speedo { margin-bottom: env(safe-area-inset-bottom); right: 128px; left: auto; transform: none; bottom: 136px; top: auto; width: 96px; height: 96px; margin-right: env(safe-area-inset-right); }
   body.touch #toast { bottom: 132px; }
   body.touch #credit { bottom: 2px; }
   body.touch #aBtn { margin-left: env(safe-area-inset-left); }
-  .tb { position: absolute; width: 84px; height: 84px; border-radius: 22px; background: rgba(18,20,26,.62);
+  .tb { position: absolute; box-sizing: border-box; flex-direction: column; line-height: 1; width: 84px; height: 84px; border-radius: 22px; background: rgba(18,20,26,.62);
     border: 2px solid rgba(255,255,255,.18); color: #fff; font-size: 34px; font-weight: 800;
     display: flex; align-items: center; justify-content: center; touch-action: none; }
+  .tb i { font: 800 10px system-ui, -apple-system, sans-serif; letter-spacing: 1px; margin-top: 6px; opacity: .75; }
   .tb.on { background: #f7c600; color: #15161a; }
   .tb.small { width: 52px; height: 52px; font-size: 20px; border-radius: 16px; }
   [data-ctl=left]  { left: 20px;  bottom: 26px; width: 92px; height: 92px; }
   [data-ctl=right] { left: 124px; bottom: 26px; width: 92px; height: 92px; }
   [data-ctl=brake] { right: 118px; bottom: 26px; height: 100px; }
-  [data-ctl=gas]   { right: 20px;  bottom: 26px; height: 130px; }
+  [data-ctl=gas]   { right: 20px;  bottom: 26px; height: 118px; }
   [data-ctl=cam]   { left: 16px; top: 10px; }
   [data-ctl=reset] { left: 76px; top: 10px; }
   [data-ctl=horn]  { right: 218px; bottom: 26px; }
@@ -208,6 +237,7 @@
   .csRow button { border: 0; border-radius: 10px; padding: 9px 12px; font-weight: 800; font-size: 13px; background: #33343a; color: #fff; white-space: nowrap; }
   .csRow button.p { background: #f7c600; color: #15161a; } .csRow button:disabled { background: transparent; color: rgba(255,255,255,.55); }
   .csRow .csDel { background: transparent; padding: 6px; }
+  @media (orientation: landscape) { .csList { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: center; } .csRow { margin: 0; padding: 16px 14px; } }
   .csFoot, .csEmpty { text-align: center; color: rgba(255,255,255,.4); font-size: 11px; padding: 8px; }
 </style>
 </head>
@@ -251,8 +281,8 @@
 <div id="touch">
   <div class="tb" data-ctl="left">◀</div>
   <div class="tb" data-ctl="right">▶</div>
-  <div class="tb" data-ctl="brake">▼</div>
-  <div class="tb" data-ctl="gas">▲</div>
+  <div class="tb" data-ctl="brake">▼<i data-en="BRAKE">FREN</i></div>
+  <div class="tb" data-ctl="gas">▲<i data-en="GAS">GAZ</i></div>
   <div class="tb small" data-ctl="cam">📷</div>
   <div class="tb small" data-ctl="reset">↺</div>
   <div class="tb small" data-ctl="horn">📯</div>
@@ -261,8 +291,9 @@
 <div id="garage" class="ov card"></div>
 <div id="login" class="ov card"><div class="lT" data-en="Daily login reward">Günlük giriş ödülü</div><div id="lDay"></div><div id="lAmt"></div>
   <div class="tbtns"><button id="lTake" data-en="Take">Al</button><button id="lDouble" class="p" data-en="📺 Take 2×">📺 2× al</button></div></div>
-<button id="aBtn" class="ov" aria-label="Künye ve ayarlar" data-en-label="About and settings">ⓘ</button>
+<button id="aBtn" class="ov" aria-label="Ayarlar ve künye" data-en-label="Settings and about">⚙️</button>
 <div id="about" class="ov card">
+  <button id="aX" class="aX" aria-label="Kapat" data-en-label="Close">✕</button>
   <div class="aT" data-en="CITY TAXI">ŞEHİR TAKSİ</div>
   <div class="aSub" data-en="Real city. Real streets.">Gerçek şehir. Gerçek sokaklar.</div>
   <div class="tbtns"><button id="aCity" class="p" data-en="🏙 Change city">🏙 Şehir değiştir</button><button id="aRandom" data-en="🎲 Start in a random district">🎲 Rastgele semtte başla</button><button id="aTime"></button><button id="aSound"></button><button id="aQuality"></button><button id="aLang"></button></div>

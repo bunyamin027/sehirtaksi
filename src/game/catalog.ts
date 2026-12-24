@@ -26,7 +26,7 @@ export const CARS: CarModel[] = [
     dims: { l: 4.6, w: 1.78, h: 0.74, cabL: 2.6, cabH: 0.66, style: 'wagon' }, stats: { speed: 1.02, accel: 0.98, brake: 1.0, steer: 1.0 } },
   { id: 'van', name: L('Dolmuş Van', 'Shuttle Van'), desc: L('Geniş ve sağlam: çarpmalar daha az yıldız götürür.', 'Wide and sturdy: crashes cost fewer stars.'), price: 120000, level: 4, perk: 'tough',
     dims: { l: 4.9, w: 1.95, h: 1.05, cabL: 3.3, cabH: 0.8, style: 'van' }, stats: { speed: 0.92, accel: 0.9, brake: 1.0, steer: 0.9 } },
-  { id: 'suv', name: 'SUV Taksi', desc: L('Yüksek ve güçlü: kaldırımda, toprakta yavaşlamaz; çarpmalar daha az yıldız götürür.', "Tall and strong: doesn't slow down off-road; crashes cost fewer stars."), price: 192000, level: 5, perk: 'tough', offroad: true,
+  { id: 'suv', name: L('SUV Taksi', 'SUV Cab'), desc: L('Yüksek ve güçlü: kaldırımda, toprakta yavaşlamaz; çarpmalar daha az yıldız götürür.', "Tall and strong: doesn't slow down off-road; crashes cost fewer stars."), price: 192000, level: 5, perk: 'tough', offroad: true,
     dims: { l: 4.6, w: 1.9, h: 0.9, cabL: 2.5, cabH: 0.68, style: 'suv' }, stats: { speed: 1.05, accel: 1.1, brake: 1.05, steer: 0.95 } },
   { id: 'elektrik', name: L('Elektrikli', 'Electric'), desc: L('Sessiz ve hızlı kalkış.', 'Silent, quick off the line.'), price: 320000, level: 7, glb: 'elektrik',
     dims: { l: 4.6, w: 1.85, h: 0.72, cabL: 2.5, cabH: 0.6, style: 'sedan' }, stats: { speed: 1.1, accel: 1.35, brake: 1.1, steer: 1.05 } },
@@ -36,7 +36,7 @@ export const CARS: CarModel[] = [
 
 export interface Paint { id: string; name: string; hex: string; price: number }
 export const PAINTS: Paint[] = [
-  { id: 'sari', name: L('Taksi Sarısı', 'Taxi Yellow'), hex: '#f5c400', price: 0 },
+  { id: 'sari', name: L('Taksi Sarısı', 'Taxi Yellow'), hex: '#f5b400', price: 0 },
   { id: 'beyaz', name: L('Beyaz', 'White'), hex: '#efefef', price: 4000 },
   { id: 'kirmizi', name: L('Kırmızı', 'Red'), hex: '#c0262b', price: 8000 },
   { id: 'mavi', name: L('Lacivert', 'Navy'), hex: '#1f3f73', price: 8000 },

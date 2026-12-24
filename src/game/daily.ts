@@ -23,12 +23,18 @@ export const taskText = (t: Task) => POOL.find(p => p.kind === t.kind)!.text(t.g
 export const STREAK_REWARDS = [1000, 1500, 2000, 2500, 4000, 5000, 10000];
 
 /** Bugünün görevlerini hazırla (tarih tohumlu: aynı gün herkes aynı görevi görür). */
+let noAirport = false;
+/** Şehirde havalimanı yoksa (İstanbul Avrupa yakası) havalimanı görevi yapılamaz: verme. */
+export function setAirport(has: boolean) { noAirport = !has; }
+
 export function ensureDaily(s: SaveData): DailyState {
   const date = today();
-  if (s.daily?.date === date) return s.daily;
+  if (s.daily?.date === date && !(noAirport && s.daily.tasks.some(t => t.kind === 'airport' && !t.claimed && t.progress < t.goal))) return s.daily;
   const seed = [...date].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261);
   const r = rng(seed >>> 0);
-  const pool = POOL.slice(), tasks: Task[] = [];
+  // aynı gün havalimansız şehre geçildiyse yalnız yapılamayan görev değişir
+  const keep = s.daily?.date === date ? s.daily.tasks.filter(t => t.kind !== 'airport') : [];
+  const pool = POOL.filter(p => !(noAirport && p.kind === 'airport') && !keep.some(t => t.kind === p.kind)), tasks: Task[] = [...keep];
   while (tasks.length < 3) {
     const p = pool.splice(Math.floor(r() * pool.length), 1)[0];
     let goal = Math.round(p.goal[0] + r() * (p.goal[1] - p.goal[0]));

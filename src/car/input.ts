@@ -22,7 +22,15 @@ export class Input implements Controls {
       if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     });
     addEventListener('keyup', e => this.keys.delete(e.code));
-    addEventListener('blur', () => this.keys.clear());
+    addEventListener('blur', () => this.release());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.release(); });
+  }
+
+  /** Basılı kalmış her şeyi bırak (reklam, bildirim, arka plan: parmağın kalktığı haberi gelmeyebilir). */
+  release() {
+    this.keys.clear();
+    this.touch.left = this.touch.right = this.touch.gas = this.touch.brake = false; this.wheel = 0;
+    document.querySelectorAll('.tb.on').forEach(el => el.classList.remove('on'));
   }
 
   /** Dokunmatik düğmeleri bağla: data-ctl="left|right|gas|brake|cam|reset" */

@@ -13,6 +13,7 @@ export interface GarageDeps {
   wallet(): void;                                  // para göstergesini tazele
   purchase(id: ProductId): Promise<boolean>;
   restore(): Promise<void>;
+  refreshPrices(): Promise<boolean>;               // mağaza fiyatları gelince true
   privacyRequired(): boolean;
   showPrivacy(): Promise<void>;
   price(id: ProductId): string;
@@ -39,7 +40,8 @@ export class Garage {
     this.root.addEventListener('click', e => this.onClick(e));
   }
 
-  open(tab?: Tab) { if (tab) this.tab = tab; this.isOpen = true; this.root.classList.add('show'); this.render(); this.d.onOpenChange(true); }
+  open(tab?: Tab) { if (tab) this.tab = tab; this.isOpen = true; this.root.classList.add('show'); this.render(); this.d.onOpenChange(true);
+    this.d.refreshPrices().then(ok => { if (ok) this.render(); }); }
   close() { this.isOpen = false; this.root.classList.remove('show'); this.d.onOpenChange(false); }
   toggle() { this.isOpen ? this.close() : this.open(); }
 
@@ -152,7 +154,7 @@ export class Garage {
       if (TEST_MODE) h += `<div class="gNote">${L('Test modu: satın almalar simüle edilir, ödeme alınmaz.', 'Test mode: purchases are simulated, no payment is taken.')}</div>`;
       for (const p of PRODUCTS) {
         const owned = p.kind === 'non_consumable' && (p.id === 'no_ads' ? this.s.noAds : p.id === 'vip_taxi' ? this.s.ownedCars.includes('vip') : this.s.noAds && this.s.ownedCars.includes('vip'));
-        h += `<div class="gItem"><div class="gInfo"><b>${esc(p.title)}</b><small>${'desc' in p ? esc(p.desc) : L('Tek seferlik', 'One-time')}</small></div>
+        h += `<div class="gItem"><div class="gInfo"><b>${esc(p.title)}</b><small>${'desc' in p ? esc(p.desc) : L('Oyun paran hemen eklenir', 'Added to your game cash instantly')}</small></div>
           ${owned ? `<button disabled>${L('Sahipsin', 'Owned')}</button>` : `<button class="p" data-act="iap" data-id="${p.id}">${this.d.price(p.id)}</button>`}</div>`;
       }
       h += `<button class="gLink" data-act="restore">${L('Satın alımları geri yükle', 'Restore purchases')}</button>`;

@@ -14,17 +14,20 @@ export function pickCity(cat: Catalog, current: string | null): Promise<{ slug: 
       ${current ? '<button class="gX" data-act="close">✕</button>' : ''}</div>
     <input class="csFind" type="search" placeholder="${L('İl ara…', 'Search city…')}" autocomplete="off">
     <div class="csList"></div>
-    <div class="csFoot">${L('Harita verisi © OpenStreetMap katkıcıları (ODbL)', 'Map data © OpenStreetMap contributors (ODbL)')}</div>`;
+    <div class="csFoot">${L('Yeni şehirler güncellemelerle geliyor', 'More cities arrive with updates')} · ${L('Harita verisi © OpenStreetMap katkıcıları (ODbL)', 'Map data © OpenStreetMap contributors (ODbL)')}</div>`;
   const list = root.querySelector<HTMLElement>('.csList')!;
   const find = root.querySelector<HTMLInputElement>('.csFind')!;
   const busy = new Map<string, AbortController>();
   root.classList.add('show');
 
+  // yalnız oynanabilen/indirilebilen şehirler listelenir; arama kutusu liste uzayınca gelir
+  const all = Object.entries(cat.cities).map(([k, c]) => ({ k, c, s: stateOf(k, c) })).filter(r => r.s !== 'soon');
+  if (all.length <= 8) root.querySelector<HTMLElement>('.csFind')!.style.display = 'none';
   const render = () => {
     const q = fold(find.value.trim());
-    const rows = Object.entries(cat.cities)
-      .filter(([, c]) => !q || fold(c.name).includes(q) || String(c.plate).padStart(2, '0').startsWith(q))
-      .map(([k, c]) => ({ k, c, s: stateOf(k, c) }))
+    const rows = all
+      .filter(({ c }) => !q || fold(c.name).includes(q) || String(c.plate).padStart(2, '0').startsWith(q))
+      .map(({ k, c }) => ({ k, c, s: stateOf(k, c) }))
       .sort((a, b) => ORDER[a.s] - ORDER[b.s] || a.c.plate - b.c.plate);
     list.innerHTML = rows.map(({ k, c, s }) => {
       const dl = busy.has(k);
@@ -34,7 +37,7 @@ export function pickCity(cat: Catalog, current: string | null): Promise<{ slug: 
         : s === 'download' ? `<button class="p" data-act="dl" data-id="${k}">${L('İNDİR', 'DOWNLOAD')} · ${c.sizeMB.toFixed(0)} MB</button>`
         : `<button disabled>${L('YAKINDA', 'SOON')}</button>`;
       const del = !c.bundled && (s === 'play' || s === 'update') && !dl ? `<button class="csDel" data-act="del" data-id="${k}" title="${L('Paketi sil', 'Delete package')}">🗑</button>` : '';
-      const meta = s === 'soon' ? '' : EN_META(c.pois, c.bundled ? 0 : s === 'download' ? 1 : 2);
+      const meta = c.bundled ? L(`${c.pois.toLocaleString('tr-TR')} yolcu noktası`, `${c.pois.toLocaleString('en-US')} pickup spots`) : EN_META(c.pois, s === 'download' ? 1 : 2);
       return `<div class="csRow${k === current ? ' cur' : ''}${s === 'soon' ? ' soon' : ''}" data-k="${k}">
         <span class="csPlate">${String(c.plate).padStart(2, '0')}</span>
         <div class="csInfo"><b>${esc(c.name)}</b><small>${meta}</small><div class="csBar"${dl ? '' : ' hidden'}><i></i></div></div>

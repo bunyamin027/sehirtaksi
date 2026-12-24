@@ -1,11 +1,14 @@
 // Gün/gece: oyuncu Gündüz / Akşam / Gece seçer, seçmezse her oturumda rastgele.
 import { EN } from '../i18n';
+import { rng } from './format';
 // Seçilen saatten itibaren oyun saati gerçek zamanla akar; güneş konumu şehrin enlem/boylamından hesaplanır.
 import * as THREE from 'three';
+import { setEnv } from './env';
 
 const DAY = new THREE.Color('#bfd8ef'), DUSK = new THREE.Color('#e9a873'), NIGHT = new THREE.Color('#0c1324');
 const FOG_DAY = new THREE.Color('#d3dfe9'), FOG_NIGHT = new THREE.Color('#0e1528');
-const SUN_DAY = new THREE.Color('#fff0d8'), SUN_DUSK = new THREE.Color('#ffb070'), MOON = new THREE.Color('#9fb4ff');
+const SUN_DAY = new THREE.Color('#ffe9c4'), SUN_DUSK = new THREE.Color('#ffb070'), MOON = new THREE.Color('#9fb4ff');
+const HEMI_DAY = new THREE.Color('#d6e8ff');
 const RAD = Math.PI / 180;
 
 /** Güneşin yüksekliği ve azimutu (radyan). NOAA'nın sadeleştirilmiş formülü, ±1° yeterli. */
@@ -25,6 +28,46 @@ export function sunPosition(date: Date, lat: number, lon: number) {
   return { el, az };
 }
 
+const ZEN_DAY = new THREE.Color('#4f8fd2'), ZEN_DUSK = new THREE.Color('#56649c'), ZEN_NIGHT = new THREE.Color('#050a18');
+const CLOUD_DAY = new THREE.Color('#ffffff'), CLOUD_DUSK = new THREE.Color('#ffc39a'), CLOUD_NIGHT = new THREE.Color('#1a2338');
+
+/** Bulut dokusu: döşenebilir, katmanlı yumuşak gürültü. */
+function cloudTexture() {
+  const N = 256, r = rng(81), v = new Float32Array(N * N);
+  for (let o = 0, f = 4, amp = 0.55; o < 5; o++, f *= 2, amp *= 0.5) {
+    const g = Float32Array.from({ length: f * f }, () => r());
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const fx = x / N * f, fy = y / N * f, x0 = Math.floor(fx), y0 = Math.floor(fy), s = (t: number) => t * t * (3 - 2 * t), u = s(fx - x0), w = s(fy - y0);
+      const at = (a: number, b: number) => g[(b % f) * f + (a % f)];
+      v[y * N + x] += amp * ((at(x0, y0) * (1 - u) + at(x0 + 1, y0) * u) * (1 - w) + (at(x0, y0 + 1) * (1 - u) + at(x0 + 1, y0 + 1) * u) * w);
+    }
+  }
+  const t = new THREE.DataTexture(Uint8Array.from(v, a => Math.max(0, Math.min(255, a * 240))), N, N, THREE.RedFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+/** Gökkubbe: ufukta sis rengi, tepede mavi, güneş parıltısı ve bulutlar. En son çizilir, yalnız boş kalan pikseller boyanır. */
+function makeDome() {
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { uHor: { value: new THREE.Color() }, uZen: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uCloud: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uMap: { value: cloudTexture() } },
+    vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position = p.xyww; }',
+    fragmentShader: `uniform vec3 uHor, uZen, uGlow, uCloud, uSun; uniform sampler2D uMap; varying vec3 vD;
+      void main() {
+        vec3 d = normalize(vD); float h = max(d.y, 0.);
+        vec3 c = mix(uHor, uZen, 1. - pow(1. - min(1., h * 1.35), 2.2));
+        float s = max(dot(d, uSun), 0.); c += uGlow * (pow(s, 6.) * .12 + pow(s, 90.) * .35 + smoothstep(.9994, .9998, s) * 2.);
+        vec2 p = d.xz / (h + .18); float n = texture2D(uMap, p * .11).r * .65 + texture2D(uMap, p * .31 + .37).r * .35;
+        float k = smoothstep(.5, .72, n) * smoothstep(.04, .2, h);
+        c = mix(c, uCloud * (1.02 - .22 * smoothstep(.6, .85, n)), k * .85);
+        gl_FragColor = vec4(c, 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` });
+  const m = new THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>(new THREE.SphereGeometry(10, 24, 12), mat); m.frustumCulled = false; m.renderOrder = 5;
+  return m;
+}
+
 export type TimeMode = 'random' | 'day' | 'dusk' | 'night';
 export const TIME_LABEL: Record<TimeMode, string> = EN ? { random: 'Random', day: 'Day', dusk: 'Dusk', night: 'Night' } : { random: 'Rastgele', day: 'Gündüz', dusk: 'Akşam', night: 'Gece' };
 
@@ -39,10 +82,11 @@ export class Sky {
   night = 0;
   readonly sunDir = new THREE.Vector3();
   private tmp = new THREE.Color();
+  private dome: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private acc = 1;
 
   constructor(private scene: THREE.Scene, private hemi: THREE.HemisphereLight, private sun: THREE.DirectionalLight,
-    private renderer: THREE.WebGLRenderer, private lat: number, private lon: number) {}
+    private renderer: THREE.WebGLRenderer, private lat: number, private lon: number) { scene.add(this.dome = makeDome()); }
 
   /** Saat dilimini kur. random: gündüz %50, akşam %20, gece %30. */
   setMode(mode: TimeMode) {
@@ -83,13 +127,21 @@ export class Sky {
     const sky = this.tmp.copy(NIGHT).lerp(DAY, day);
     sky.lerp(DUSK, dusk * 0.55);
     (this.scene.background as THREE.Color).copy(sky);
-    (this.scene.fog as THREE.Fog).color.copy(FOG_NIGHT).lerp(FOG_DAY, day).lerp(DUSK, dusk * 0.4);
+    (this.scene.fog as THREE.Fog).color.copy(FOG_NIGHT).lerp(FOG_DAY, day).lerp(DUSK, dusk * 0.65);
 
-    this.hemi.intensity = 0.3 + 0.95 * day;
-    this.hemi.color.set(day > 0.5 ? '#d6e8ff' : '#7f93c9');
-    if (el > -0.04) { this.sun.color.copy(SUN_DUSK).lerp(SUN_DAY, THREE.MathUtils.smoothstep(el, 0, 0.35)); this.sun.intensity = 2.6 * day; }
+    const u = this.dome.material.uniforms;
+    u.uHor.value.copy((this.scene.fog as THREE.Fog).color);
+    u.uZen.value.copy(ZEN_NIGHT).lerp(ZEN_DAY, day).lerp(ZEN_DUSK, dusk * 0.6);
+    u.uSun.value.copy(el > -0.04 ? this.sunDir : u.uSun.value.set(0, -1, 0));
+    u.uGlow.value.copy(SUN_DUSK).lerp(SUN_DAY, THREE.MathUtils.smoothstep(el, 0, 0.35)).multiplyScalar(day);
+    u.uCloud.value.copy(CLOUD_NIGHT).lerp(CLOUD_DAY, day).lerp(CLOUD_DUSK, dusk * 0.6);
+    setEnv(this.night > 0.6 ? 'night' : dusk > 0.35 ? 'dusk' : 'day');
+
+    this.hemi.intensity = 0.7 + 0.55 * day + 0.45 * dusk;
+    this.hemi.color.set('#7f93c9').lerp(HEMI_DAY, day).lerp(DUSK, dusk * 0.45);
+    if (el > -0.04) { this.sun.color.copy(SUN_DUSK).lerp(SUN_DAY, THREE.MathUtils.smoothstep(el, 0, 0.35)); this.sun.intensity = 2.6 * day + 0.9 * dusk; }
     else { this.sun.color.copy(MOON); this.sun.intensity = 0.35; }
-    this.renderer.toneMappingExposure = 1.05 - this.night * 0.15;
+    this.renderer.toneMappingExposure = 1.05 - this.night * 0.1 + dusk * 0.15;
   }
 
   get clock() {

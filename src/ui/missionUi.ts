@@ -1,9 +1,10 @@
 // Görev arayüzü (önizleme tasarımı): bildirim, görev kartı, süre, para, varış ekranı.
 import { JOB_INFO, type Job, type MissionView, type Result } from '../game/missions';
 import { levelOf, type SaveData } from '../game/save';
-import { L, kb, num, tl } from '../i18n';
+import { L, TOUCH, kb, num, tl } from '../i18n';
 
 const $ = (id: string) => document.getElementById(id)!;
+const endLabel = () => (TOUCH ? '✕' : L('Yolculuğu bitir', 'End ride') + kb('X'));
 const esc = (t: string) => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]!));
 const mmss = (s: number) => { const v = Math.max(0, Math.ceil(s)); return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; };
 const dist = (m: number) => (m >= 1000 ? `${L((m / 1000).toFixed(1).replace('.', ','), (m / 1000).toFixed(1))} km` : `${Math.round(m / 10) * 10} m`);
@@ -30,7 +31,7 @@ export class MissionUi implements MissionView {
       const p = this.penalty();
       end.textContent = p ? L(`Emin misin? Ceza −${tl(p)}`, `Sure? Penalty −${tl(p)}`) : L('Emin misin?', 'Sure?'); end.classList.add('confirm');
       this.endArm = Date.now() + 3000;
-      setTimeout(() => { if (this.endArm && Date.now() >= this.endArm) { this.endArm = 0; end.classList.remove('confirm'); end.textContent = L('Yolculuğu bitir', 'End ride') + kb('X'); } }, 3100);
+      setTimeout(() => { if (this.endArm && Date.now() >= this.endArm) { this.endArm = 0; end.classList.remove('confirm'); end.textContent = endLabel(); } }, 3100);
     });
     $('nAccept').addEventListener('click', () => h.accept());
     $('nDecline').addEventListener('click', () => h.decline());
@@ -48,7 +49,7 @@ export class MissionUi implements MissionView {
     const info = JOB_INFO[j.type];
     $('nTitle').textContent = j.hail ? L(`${j.from.name} önünde yolcu el sallıyor`, `Passenger waving at ${j.from.name}`) : L(`📞 Çağrı: ${j.from.name}`, `📞 Call: ${j.from.name}`);
     const d = this.describe(j.toPt);
-    $('nSub').textContent = `→ ${j.to.name}${d ? ` (${d})` : ''} · ${dist(j.tripLen)} · ${tl(j.fare)}${j.night ? L(' · 🌙 gece tarifesi', ' · 🌙 night fare') : ''}`;
+    $('nSub').textContent = `${tl(j.fare)}${j.night ? ' 🌙' : ''} · ${dist(j.tripLen)} → ${j.to.name}${d ? ` (${d})` : ''}`;
     const tag = $('nTag'); tag.textContent = info.label; tag.style.background = info.color;
     $('notif').classList.add('show');
   }
@@ -64,7 +65,7 @@ export class MissionUi implements MissionView {
       $('mFrom').innerHTML = esc(j.from.name) + sub(j.fromPt); $('mTo').innerHTML = esc(j.to.name) + sub(j.toPt);
       $('mFromRow').style.opacity = phase === 'pickup' ? '1' : '.45';
       $('mFare').textContent = tl(j.fare) + (j.night ? ' 🌙' : '');
-      $('mEnd').textContent = L('Yolculuğu bitir', 'End ride') + kb('X'); $('mEnd').classList.remove('confirm');
+      $('mEnd').textContent = endLabel(); $('mEnd').classList.remove('confirm');
       $('mission').classList.add('show'); $('timer').classList.add('show');
     }
     $('mDist').textContent = dist(remaining);

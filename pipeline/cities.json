@@ -54,7 +54,8 @@
       "Topkapı",
       "Dolmabahçe",
       "Havaliman"
-    ]
+    ],
+    "bundled": true
   },
   "ankara": {
     "mustHavePois": [
@@ -69,7 +70,8 @@
       33.03,
       40.145
     ],
-    "comment": "Kutu kuzeydoğuya Esenboğa Havalimanı'na kadar uzatıldı."
+    "comment": "Kutu kuzeydoğuya Esenboğa Havalimanı'na kadar uzatıldı.",
+    "bundled": true
   },
   "izmir": {
     "mustHavePois": [
@@ -84,6 +86,7 @@
       27.2661,
       38.5271
     ],
-    "comment": "Kutu güneye Adnan Menderes Havalimanı'na kadar uzatıldı."
+    "comment": "Kutu güneye Adnan Menderes Havalimanı'na kadar uzatıldı.",
+    "bundled": true
   }
 }

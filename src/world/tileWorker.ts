@@ -11,11 +11,12 @@ export interface TileRequest {
   dropRadius: { x: number; y: number; r: number }[];   // merkezi bu dairede kalan binaları at
   dropContain: { x: number; y: number }[];             // bu noktayı içeren binayı at
   trees: boolean;
+  flora: [number[], number[]];                          // [sokak, park] tür ağırlıkları
 }
 export interface TileResult {
   id: number; tx: number; ty: number; error?: string;
-  roads?: MeshArrays; dashes?: MeshArrays; areas?: MeshArrays; walls?: MeshArrays; roofs?: MeshArrays;
-  trees?: Float32Array;  // x, y, z, ölçek, renk indeksi
+  roads?: MeshArrays; dashes?: MeshArrays; areas?: MeshArrays; walls?: MeshArrays; roofs?: MeshArrays; deco?: { m: MeshArrays; x: number; y: number }[]; /* 2×2 parça */ signs?: MeshArrays;
+  trees?: Float32Array;  // x, y, z, ölçek, renk indeksi, tür
   tanks?: Float32Array;  // x, y, z, açı
   lamps?: Float32Array;  // x, y, z, açı (direk yola bakar)
   col?: { bPts: Float32Array; bOff: Uint32Array; bBox: Float32Array; segs: Float32Array };
@@ -41,6 +42,7 @@ const PALETTES = [
   P('#e7b08c', '#e8c27a', '#d9a38a', '#f0d6b0', '#e9c9a6'),
   P('#f3efe8', '#e8e2d8', '#dfe4e8', '#f1e6d6', '#e9dccb', '#dde3dd', '#f0e0d0'),
 ];
+const AC_RGB = hex('#dcdedd');
 const GLASS = P('#cfe0ec', '#d6dde4', '#c4d6dc', '#e0e4e8', '#c9d8d0');
 const SHOP_RGB = P('#c8382c', '#2f6db5', '#2e8b57', '#e0a02a', '#7a4ea3', '#d9d9d9', '#e86f2d', '#1f8a8a');
 const TIN_RGB = P('#8a8f94', '#9a5a3a', '#7d8a8f', '#a86c45');
@@ -48,7 +50,7 @@ const TILE_RGB = P('#b5553b', '#a84c34', '#c0643f', '#9e4a36');
 // Yol sınıfına göre asfalt tonu: otoyol koyu, ara sokak açık, servis yolu beton
 const ROAD_RGB = ['#3f4247', '#43464b', '#4a4d52', '#505357', '#56595d', '#5d6064', '#62656a', '#6d6f72', '#77786f', '#4a4d52'].map(hex);
 const WHITE = hex('#f1f1ea'), YELLOW = hex('#f2c230'), STEEL = hex('#b9bec4');
-const GROUND = hex('#cdbb96'), HEDGE = hex('#3f6f35');
+const GROUND = hex('#cdbb96'), HEDGE = hex('#5d8a48');
 const CONCRETE = hex('#bdb8ae'), CONCRETE_DARK = hex('#8e8a82');
 const SIDEWALK = hex('#b8b2a6'), BALLAST = hex('#6e6458'), SLEEPER = hex('#4a3b2c');
 const ROOF_RGB = ROOF_COLORS.map(hex), AREA_RGB = AREA_COLORS.map(hex);
@@ -269,7 +271,7 @@ function polyArea(p: Float32Array) {
 
 function build(req: TileRequest, d: TileData): TileResult {
   const R = rng(((req.tx * 73856093) ^ (req.ty * 19349663)) >>> 0);
-  const roads = new Geo(), dash = new Geo(), areas = new Geo(), walls = new Geo(), roofs = new Geo();
+  const roads = new Geo(), dash = new Geo(), areas = new Geo(), walls = new Geo(), roofs = new Geo(), decos = [0, 1, 2, 3].map(() => new Geo()), signs = new Geo();
   const trees: number[] = [], tanks: number[] = [];
   const segs: number[] = [];
 
@@ -367,12 +369,13 @@ function build(req: TileRequest, d: TileData): TileResult {
       const k = bx * 100003 + by; let a = buckets.get(k); if (!a) buckets.set(k, a = []); a.push(i);
     }
   }
-  const onRoad = (x: number, y: number, margin: number) => {
+  const onRoad = (x: number, y: number, margin: number, maxCls = 99) => {
     const a = buckets.get(Math.floor(x / B) * 100003 + Math.floor(y / B));
     if (!a) return false;
     for (const i of a) {
       const ax = segs[i], ay = segs[i + 1], dx = segs[i + 2] - ax, dy = segs[i + 3] - ay;
       const L2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
+      if (segs[i + 5] > maxCls) continue;
       if (segs[i + 6] > 2.6 && segs[i + 7] > 2.6) continue; // köprü altı: zemin serbest
       if (Math.hypot(ax + dx * t - x, ay + dy * t - y) < segs[i + 4] + margin) return true;
     }
@@ -396,10 +399,11 @@ function build(req: TileRequest, d: TileData): TileResult {
     // yokuşta bina en alçak köşesine oturur; duvar zemin altına 0,6 m iner (boşluk kalmaz)
     let base = 0; if (terr) { base = Infinity; for (let i = 0; i < n; i++) base = Math.min(base, H(p[i * 2], p[i * 2 + 1])); }
     const foot = terr ? -0.6 : 0;
+    const half = req.tileSize / 2, deco = decos[(cx - req.tx * req.tileSize > half ? 1 : 0) + (cy - req.ty * req.tileSize > half ? 2 : 0)];
     const h = b.h, kind = b.kind, area = Math.abs(polyArea(p));
     const pal = PALETTES[kind] ?? PALETTES[0];
     let wall = pal[Math.floor(br() * pal.length)];
-    // cephe stili (textures.ts facadeAtlas)
+    // cephe stili (facade.ts atlası)
     const APT = [0, 1, 13, 14];
     let style = kind === 1 ? 6 : kind === 3 ? 5 : kind === 4 ? 3 : kind === 5 ? 7 : kind === 6 ? (br() < 0.5 ? 7 : 1)
       : kind === 2 ? (h > 14 || br() < 0.35 ? 2 : APT[Math.floor(br() * 4)])
@@ -409,32 +413,87 @@ function build(req: TileRequest, d: TileData): TileResult {
     if (style === 15) wall = hex(br() < 0.5 ? '#d9d4ca' : '#cfc8bb');
     if (kind === 0 && h > 28 && br() < 0.3) style = 2;
     if (style === 2) wall = GLASS[Math.floor(br() * GLASS.length)];
-    const seed = br() * 0.9, sty = style + seed;
+    const seed = Math.floor(br() * 80) / 89, sty = style + seed;
     // ana caddeye bakan apartman/ticari binanın zemin katı dükkân
-    const shop = (kind === 0 || kind === 2 || kind === 11) && h > 5 && onRoad(cx, cy, Math.sqrt(area) * 0.5 + 9);
-    const shopRgb = SHOP_RGB[Math.floor(br() * SHOP_RGB.length)];
+    const flatBlock = (kind === 0 || kind === 2 || kind === 11) && h > 5, side = br() < 0.2; // side: ara sokakta da dükkân
+    /** Duvar bir yola bakıyor mu? Dışa doğru yoklar; 2 cadde, 1 ara sokak, 0 hiçbiri. */
+    const facing = (mx: number, my: number, uy: number, ux: number) => {
+      for (const d2 of [3, 6.5, 10, 14, 18]) { const x = mx + uy * d2, y = my - ux * d2; if (onRoad(x, y, 2, 8)) return onRoad(x, y, 2, 5) ? 2 : 1; }
+      return 0;
+    };
     // apartmanlarda zemin kat koyu taban (iki renkli cephe)
     const plinth = (kind === 0 || kind === 11) && h > 7 && br() < 0.6 ? wall.map(c => c * (0.55 + br() * 0.2)) : null;
     let u = 0;
-    const quad = (ax: number, ay: number, bx: number, by: number, nx: number, nz: number, y0: number, y1: number, u0: number, u1: number, rgb: number[], st: number) => {
-      const vi = walls.n;
-      walls.v(ax, base + y0, -ay, nx, 0, nz); walls.v(bx, base + y0, -by, nx, 0, nz);
-      walls.v(bx, base + y1, -by, nx, 0, nz); walls.v(ax, base + y1, -ay, nx, 0, nz);
-      walls.uv.push(u0, y0 / 3.1, u1, y0 / 3.1, u1, y1 / 3.1, u0, y1 / 3.1);
-      for (let k = 0; k < 4; k++) { walls.col.push(...rgb); walls.sty.push(st); }
-      walls.idx.push(vi, vi + 1, vi + 2, vi, vi + 2, vi + 3);
+    const quadTo = (g: Geo, ax: number, ay: number, bx: number, by: number, nx: number, nz: number, y0: number, y1: number, u0: number, u1: number, v0: number, v1: number, rgb: number[], st: number) => {
+      const vi = g.n;
+      g.v(ax, base + y0, -ay, nx, 0, nz); g.v(bx, base + y0, -by, nx, 0, nz); g.v(bx, base + y1, -by, nx, 0, nz); g.v(ax, base + y1, -ay, nx, 0, nz);
+      g.uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+      if (st >= 0) for (let k = 0; k < 4; k++) { g.col.push(...rgb); g.sty.push(st); }
+      g.idx.push(vi, vi + 1, vi + 2, vi, vi + 2, vi + 3);
     };
+    const quad = (ax: number, ay: number, bx: number, by: number, nx: number, nz: number, y0: number, y1: number, u0: number, u1: number, rgb: number[], st: number) =>
+      quadTo(walls, ax, ay, bx, by, nx, nz, y0, y1, u0, u1, y0 / 3.1, y1 / 3.1, rgb, st);
+    const floors = Math.floor(h / 3.1 + 0.05), slabRgb = wall.map(c => c * 0.85 + 0.1), balc = style === 9 ? 19 : br() < 0.55 ? 16 : 18, acs = kind === 0 || kind === 2 || kind === 7;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const ax = p[i * 2], ay = p[i * 2 + 1], bx = p[j * 2], by = p[j * 2 + 1];
       const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy);
       if (L < 0.05) continue;
-      const nx = dy / L, nz = dx / L; // dışa bakan normal (CCW çokgen)
+      const nx = dy / L, nz = dx / L, ux = dx / L, uy = dy / L; // dışa bakan normal (CCW çokgen); düzlemde dışarısı (uy, -ux)
       // pencere aralığı duvara tam otursun: kenar boyunca tam sayıda hücre
-      const cells = Math.max(1, Math.round(L / 4.2)), u0 = u, u1 = u + cells;
-      if (shop) { quad(ax, ay, bx, by, nx, nz, foot, 3.1, u0, u1, shopRgb, 4 + seed); quad(ax, ay, bx, by, nx, nz, 3.1, h, u0, u1, wall, sty); }
-      else if (plinth) { quad(ax, ay, bx, by, nx, nz, foot, 3.1, u0, u1, plinth, sty); quad(ax, ay, bx, by, nx, nz, 3.1, h, u0, u1, wall, sty); }
-      else quad(ax, ay, bx, by, nx, nz, foot, h, u0, u1, wall, sty);
+      const cells = Math.max(1, Math.round(L / 4.2)), u0 = u, u1 = u + cells, cw = L / cells;
+      const f = kind === 0 || kind === 2 || kind === 7 || kind === 11 ? facing(ax + dx / 2, ay + dy / 2, uy, ux) : 0;
+      // yola bakmayan yüzde balkon yok; çok dar duvar sağır
+      const st = L < 2.2 && style !== 2 ? 18 + seed : !f && (style === 0 || style === 13) ? 1 + seed : sty;
+      const shop = flatBlock && L > 3 && (f === 2 || (f === 1 && side)), ground = shop ? 3.1 : foot;
+      if (shop) quad(ax, ay, bx, by, nx, nz, foot, 0, u0, u1, slabRgb, 18 + seed);
+      else if (plinth) quad(ax, ay, bx, by, nx, nz, foot, 3.1, u0, u1, plinth, (st | 0) === 0 || (st | 0) === 13 ? 1 + seed : st);
+      quad(ax, ay, bx, by, nx, nz, plinth && !shop ? 3.1 : ground, h, u0, u1, wall, st);
+      /** Duvara takılı kutu: ön, iki yan, alt (üst yalnız istenirse). s duvar boyunca, o dışa doğru metre. */
+      const bump = (g: Geo, s0: number, s1: number, o: number, y0: number, y1: number, rgb: number[], front: number, uv: number[], sideSt: number, top: boolean) => {
+        const X = (s: number, q: number) => ax + ux * s + uy * q, Y = (s: number, q: number) => ay + uy * s - ux * q;
+        quadTo(g, X(s0, o), Y(s0, o), X(s1, o), Y(s1, o), nx, nz, y0, y1, uv[0], uv[1], uv[2], uv[3], rgb, front);
+        const su = sideSt >= 0 ? [0, 0.3, uv[2], uv[3]] : [uv[0], uv[0] + 0.004, uv[2], uv[3]];
+        quadTo(g, X(s0, 0), Y(s0, 0), X(s0, o), Y(s0, o), -ux, uy, y0, y1, su[0], su[1], su[2], su[3], rgb, sideSt);
+        quadTo(g, X(s1, o), Y(s1, o), X(s1, 0), Y(s1, 0), ux, -uy, y0, y1, su[0], su[1], su[2], su[3], rgb, sideSt);
+        for (const [yy, ny] of top ? [[y0, -1], [y1, 1]] : [[y0, -1]]) {
+          const vi = g.n;
+          for (const [s, q] of [[s0, 0], [s1, 0], [s1, o], [s0, o]]) g.v(X(s, q), base + yy, -Y(s, q), 0, ny, 0);
+          if (sideSt >= 0) { g.uv.push(0.1, 0.1, 0.4, 0.1, 0.4, 0.3, 0.1, 0.3); for (let k = 0; k < 4; k++) { g.col.push(...rgb); g.sty.push(18.25); } }
+          else for (let k = 0; k < 4; k++) g.uv.push(uv[0] + 0.004, uv[2] + 0.004);
+          if (ny < 0) g.idx.push(vi, vi + 2, vi + 1, vi, vi + 3, vi + 2); else g.idx.push(vi, vi + 1, vi + 2, vi, vi + 2, vi + 3);
+        }
+      };
+      if (shop) for (let c = 0; c < cells;) {
+        const w = Math.min(cells - c, br() < 0.45 ? 2 : 1), s0 = c * cw, s1 = (c + w) * cw, P = (s: number) => [ax + ux * s, ay + uy * s] as const, [qx, qy] = P(s0), [rx, ry] = P(s1);
+        quad(qx, qy, rx, ry, nx, nz, 0, 3.1, u0 + c, u0 + c + w, slabRgb, (br() < 0.14 ? 17 : 4) + seed);
+        if (deco.n < 30000) {
+          const k = Math.floor(br() * 42), cu = (k % 3) / 3, cv = 1 - (Math.floor(k / 3) + 1) / 14;
+          bump(signs, s0 + 0.12, s1 - 0.12, 0.28, 2.5, 3.2, slabRgb, -1, [cu + 0.002, cu + 0.331, cv + 0.002, cv + 0.069], -1, true);
+          if (br() < 0.45) { // eğik tente
+            const rgb = SHOP_RGB[Math.floor(br() * SHOP_RGB.length)], a0 = s0 + 0.15, a1 = s1 - 0.15, m = Math.max(2, Math.round((a1 - a0) / 0.5));
+            for (let q = 0; q < m; q++) {
+              const e0 = a0 + (a1 - a0) * q / m, e1 = a0 + (a1 - a0) * (q + 1) / m, vi = deco.n, cc = q % 2 ? rgb : hex('#efe9dc');
+              for (const [s, o, y] of [[e0, 0.05, 2.62], [e1, 0.05, 2.62], [e1, 1.25, 2.2], [e0, 1.25, 2.2]]) { deco.v(ax + ux * s + uy * o, base + y, -(ay + uy * s - ux * o), nx * 0.4, 0.9, nz * 0.4); deco.col.push(...cc); deco.sty.push(18.25); }
+              deco.uv.push(0.1, 0.9, 0.4, 0.9, 0.4, 0.5, 0.1, 0.5); deco.idx.push(vi, vi + 3, vi + 2, vi, vi + 2, vi + 1, vi, vi + 2, vi + 3, vi, vi + 1, vi + 2);
+            }
+          }
+        }
+        c += w;
+      }
+      // balkon, cumba, klima: yola bakan yüzde gerçek çıkıntı
+      if (f && deco.n < 30000 && L > 3 && st < 17) {
+        const cell = Math.floor(st);
+        for (let c = 0; c < cells; c++) {
+          const s = c * cw;
+          if (cell === 13) { if (floors > 1) bump(deco, s + cw * 0.2, s + cw * 0.8, 0.75, 3.1, Math.min(h, floors * 3.1), wall, st, [u0 + c + 0.2, u0 + c + 0.8, 1, Math.min(h / 3.1, floors)], 18 + seed, true); continue; }
+          for (let fl = 1; fl < floors && fl < 9; fl++) {
+            if (cell === 0) bump(deco, s + cw * 0.15, s + cw * 0.86, 1.15, fl * 3.1 - 0.02, fl * 3.1 + 1.08, slabRgb, balc + 0.25, [0.02, 0.98, 0.02, 0.98], balc + 0.25, fl < 3);
+            else if (cell === 9) bump(deco, s + cw * 0.04, s + cw * 0.67, 1.25, fl * 3.1 - 0.02, fl * 3.1 + 1.08, slabRgb, 19.25, [0.02, 0.98, 0.02, 0.98], 19.25, fl < 3);
+            else if (acs && (cell === 1 || cell === 8) && br() < 0.4) bump(deco, s + cw * 0.73, s + cw * 0.9, 0.34, fl * 3.1 + 1.0, fl * 3.1 + 1.55, AC_RGB, 18.25, [0.1, 0.4, 0.1, 0.3], 18.25, false);
+          }
+        }
+      }
       u = u1;
     }
     // çatı: küçük dörtgen ev/bina → kiremit beşik çatı, diğerleri düz (taş binada açık taş)
@@ -470,15 +529,16 @@ function build(req: TileRequest, d: TileData): TileResult {
   };
 
   if (req.trees) {
+    const pick = (w: number[]) => { let k = R() * w.reduce((a, b) => a + b, 0), i = 0; while (i < w.length - 1 && (k -= w[i]) > 0) i++; return i; };
     // Park/orman ağaçları
     for (const a of d.areas) {
       if (a.k !== 0 && a.k !== 1) continue;
       const p = a.pts; let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
       for (let i = 0; i < p.length; i += 2) { minX = Math.min(minX, p[i]); maxX = Math.max(maxX, p[i]); minY = Math.min(minY, p[i + 1]); maxY = Math.max(maxY, p[i + 1]); }
       const count = Math.min(300, Math.floor(Math.abs(polyArea(p)) / (a.k === 1 ? 70 : 140)));
-      for (let t = 0; t < count * 2 && trees.length / 5 < 1800; t++) {
+      for (let t = 0; t < count * 2 && trees.length / 6 < 1800; t++) {
         const x = minX + R() * (maxX - minX), y = minY + R() * (maxY - minY);
-        if (pointInPoly(x, y, p) && !inBuilding(x, y) && !onRoad(x, y, 2)) trees.push(x, H(x, y), -y, 0.8 + R() * 0.5, Math.floor(R() * 4));
+        if (pointInPoly(x, y, p) && !inBuilding(x, y) && !onRoad(x, y, 2)) trees.push(x, H(x, y), -y, 0.8 + R() * 0.55, Math.floor(R() * 4), pick(req.flora[1]));
         if (t >= count * 2) break;
       }
     }
@@ -490,10 +550,11 @@ function build(req: TileRequest, d: TileData): TileResult {
         const x0 = p[i * 2], y0 = p[i * 2 + 1], dx = p[i * 2 + 2] - x0, dy = p[i * 2 + 3] - y0, L = Math.hypot(dx, dy);
         if (L < 1) continue;
         const ux = dx / L, uy = dy / L;
+        const kind = pick(req.flora[0]); // bir sokak boyunca aynı tür: gerçek ağaçlandırma gibi
         for (let s = 6; s < L - 4; s += 13) for (const side of [-1, 1]) {
           if (R() > 0.35) continue;
           const x = x0 + ux * s - uy * off * side, y = y0 + uy * s + ux * off * side;
-          if (!inBuilding(x, y) && !onRoad(x, y, 1.6)) trees.push(x, H(x, y), -y, 0.75 + R() * 0.4, Math.floor(R() * 4));
+          if (!inBuilding(x, y) && !onRoad(x, y, 1.6)) trees.push(x, H(x, y), -y, 0.75 + R() * 0.4, Math.floor(R() * 4), kind);
         }
       }
     }
@@ -521,7 +582,7 @@ function build(req: TileRequest, d: TileData): TileResult {
   return {
     id: req.id, tx: req.tx, ty: req.ty,
     roads: roads.out(false, true), dashes: dash.out(false, true), areas: areas.out(false, true),
-    walls: walls.out(true, true), roofs: roofs.out(false, true),
+    walls: walls.out(true, true), roofs: roofs.out(false, true), deco: decos.flatMap((g, i) => { const m = g.out(true, true); return m ? [{ m, x: (req.tx + 0.25 + (i & 1) * 0.5) * req.tileSize, y: (req.ty + 0.25 + (i >> 1) * 0.5) * req.tileSize }] : []; }), signs: signs.out(true),
     trees: new Float32Array(trees), tanks: new Float32Array(tanks), lamps: new Float32Array(lamps),
     col: { bPts: bPtsF, bOff: bOffU, bBox: bBoxF, segs: new Float32Array(segs) },
   };
@@ -529,7 +590,7 @@ function build(req: TileRequest, d: TileData): TileResult {
 
 function transferables(r: TileResult): Transferable[] {
   const out: Transferable[] = [];
-  for (const m of [r.roads, r.dashes, r.areas, r.walls, r.roofs]) {
+  for (const m of [r.roads, r.dashes, r.areas, r.walls, r.roofs, r.signs, ...(r.deco ?? []).map(d => d.m)]) {
     if (!m) continue;
     for (const a of [m.pos, m.nor, m.uv, m.col, m.sty, m.idx]) if (a) out.push(a.buffer);
   }

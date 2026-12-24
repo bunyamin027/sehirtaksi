@@ -32,7 +32,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSUserTrackingUsageDescription</key>
-	<string>Size daha uygun reklamlar göstermek ve oyunu ücretsiz tutmak için kullanılır.</string>
+	<string>Size daha uygun reklamlar göstermek için kullanılır.</string>
 	<key>SKAdNetworkItems</key>
 	<array>
 		<dict>

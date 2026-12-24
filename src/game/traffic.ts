@@ -1,18 +1,27 @@
 // Trafik ve yayalar: yol grafiğinde dolaşan araçlar (instanced), kaldırımda yürüyen yayalar.
 import * as THREE from 'three';
 import { heightAt } from '../world/terrain';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { carGeometry, carMaterial, contactGeometry, contactShadow } from '../car/carBody';
+import { bodySpec } from '../car/taxiModel';
 import type { Car } from '../car/physics';
+import type { CarDims } from './catalog';
 import type { Router } from './router';
 
 const HALF_W = [7, 6, 5.5, 4.5, 4, 3, 3, 2.5, 2, 3.25];        // sınıf → yol yarı genişliği (paketle uyumlu)
 const CRUISE = [22, 19, 15, 13, 11, 8.5, 8, 6, 5, 11];          // sınıf → seyir hızı (m/sn)
 const COLORS = ['#e9e9e9', '#2b2f36', '#8b939b', '#b8231f', '#1f3f73', '#f2f2f2', '#5a5f66', '#7a1f1f', '#d9d9d9', '#2f5a3a', '#f5c400', '#c9c3b5'];
+const TYPES: CarDims[] = [
+  { l: 4.4, w: 1.78, h: 0.68, cabL: 2.4, cabH: 0.58, style: 'sedan' },
+  { l: 3.95, w: 1.72, h: 0.7, cabL: 2.2, cabH: 0.62, style: 'hatch' },
+  { l: 4.6, w: 1.86, h: 0.88, cabL: 3, cabH: 0.78, style: 'van' },
+];
+/** Renk sırasından gövde tipi: van seyrek. */
+const typeOf = (c: TCar) => (c.color * 7 + c.edge) % 10 < 5 ? 0 : (c.color * 7 + c.edge) % 10 < 8 ? 1 : 2;
 
 interface Path { pts: Float32Array; cum: Float32Array; len: number }
 interface TCar {
   edge: number; fwd: boolean; s: number; speed: number;
-  x: number; y: number; h: number; z?: number; color: number; blocked: number; overlap?: number; stuckT?: number;
+  x: number; y: number; h: number; z?: number; color: number; type?: number; blocked: number; overlap?: number; stuckT?: number;
   /** kavşakta gidilecek sonraki kenar (önceden seçilir: dönüşten önce yavaşlamak için) */
   next?: { edge: number; fwd: boolean; turn: number };
   init?: boolean;
@@ -33,41 +42,27 @@ export class Traffic {
   private paths = new Map<number, Path>();
   private candidates: number[] = [];
   private candT = 0;
-  private body: THREE.InstancedMesh; private dark: THREE.InstancedMesh; private lights: THREE.InstancedMesh;
+  private bodies: THREE.InstancedMesh[] = []; private blobs: THREE.InstancedMesh; private heads: THREE.Color[] = [];
   private pedBody: THREE.InstancedMesh; private pedHead: THREE.InstancedMesh; private pedLeg: THREE.InstancedMesh; private pedArm: THREE.InstancedMesh;
   private raw = { x: 0, y: 0, h: 0, z: 0 }; private lm = new THREE.Matrix4(); private wm = new THREE.Matrix4();
-  readonly lightMat: THREE.MeshBasicMaterial;
+  /** Gece farları aç. */
+  setLights(on: boolean) { for (const h of this.heads) h.set(on ? '#fff0c0' : '#000'); }
   onHonk?: (x: number, y: number) => void;
   private rand = Math.random;
   private m4 = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1);
   private up = new THREE.Vector3(0, 1, 0);
 
   constructor(scene: THREE.Scene, private router: Router, private player: Car, private maxCars = 60, private maxPeds = 50) {
-    // yan profil (z: ön +) → genişliğe çekilir: kaput, eğik ön cam, tavan, arka cam, bagaj
-    const side = (pts: number[][], w: number) => {
-      const sh = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
-      return new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(w / 2, 0, 0).toNonIndexed();
-    };
-    const bodyG = mergeGeometries([
-      side([[2.25, 0.35], [2.3, 0.75], [2.15, 0.98], [0.95, 1.05], [-1.55, 1.05], [-2.2, 0.98], [-2.27, 0.7], [-2.22, 0.35]], 1.8),
-      side([[0.85, 1.05], [0.15, 1.47], [-1.0, 1.49], [-1.55, 1.05]], 1.5),     // tavan (gövde renginde, camların arası)
-    ].map(g => { g.deleteAttribute('uv'); return g; }));
-    const wheel = (x: number, z: number) => new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12).rotateZ(Math.PI / 2).translate(x, 0.34, z).toNonIndexed();
-    const darkG = mergeGeometries([
-      side([[0.9, 1.04], [0.18, 1.45], [-0.98, 1.47], [-1.6, 1.04]], 1.6),        // camlar (gövdeden biraz geniş)
-      side([[2.32, 0.3], [2.32, 0.46], [-2.24, 0.46], [-2.24, 0.3]], 1.84),      // tampon/eşik
-      wheel(-0.82, 1.38), wheel(0.82, 1.38), wheel(-0.82, -1.42), wheel(0.82, -1.42),
-    ].map(g => { g.deleteAttribute('uv'); return g; }));
-    const lightG = mergeGeometries([
-      new THREE.BoxGeometry(0.42, 0.13, 0.06).translate(-0.6, 0.82, 2.29), new THREE.BoxGeometry(0.42, 0.13, 0.06).translate(0.6, 0.82, 2.29),
-    ]);
-    this.body = new THREE.InstancedMesh(bodyG, new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.25 }), maxCars);
-    this.dark = new THREE.InstancedMesh(darkG, new THREE.MeshStandardMaterial({ color: '#1d2630', roughness: 0.3, metalness: 0.5 }), maxCars);
-    this.lightMat = new THREE.MeshBasicMaterial({ color: '#fffbe8' });
-    this.lights = new THREE.InstancedMesh(lightG, this.lightMat, maxCars);
-    for (const m of [this.body, this.dark, this.lights]) { m.count = 0; m.frustumCulled = false; m.castShadow = m !== this.lights; scene.add(m); }
+    // üç gövde tipi (binek, hatchback, van); tekerlek, cam ve farlar tek geometride: tip başına bir çizim
     const col = new THREE.Color();
-    for (let i = 0; i < maxCars; i++) this.body.setColorAt(i, col.set(COLORS[0]));
+    for (const d of TYPES) {
+      const spec = bodySpec(d), { mat, head, tail } = carMaterial(spec, '#ffffff'), m = new THREE.InstancedMesh(carGeometry(spec, { fine: false, wheels: true }), mat, maxCars);
+      tail.value.set('#7a1410'); this.heads.push(head.value);
+      m.count = 0; m.frustumCulled = false; m.castShadow = true; scene.add(m); this.bodies.push(m);
+      for (let i = 0; i < maxCars; i++) m.setColorAt(i, col.set(COLORS[0]));
+    }
+    this.blobs = new THREE.InstancedMesh(contactGeometry(4.4, 1.8), contactShadow(), maxCars);
+    this.blobs.count = 0; this.blobs.frustumCulled = false; scene.add(this.blobs);
 
     // yaya: gövde + baş + iki bacak + iki kol (bacak/kol omuz-kalçadan sallanır)
     const cloth = () => new THREE.MeshStandardMaterial({ roughness: 0.9 });
@@ -218,7 +213,12 @@ export class Traffic {
         if (along > 0.5 && along < 30 && lat < 2.4 && along < gap) { gap = along; playerAhead = isPlayer; }
       };
       for (const o of this.cars) if (o !== c && Math.abs((o.z ?? 0) - (c.z ?? 0)) < 2) check(o.x, o.y, false);
-      if (Math.abs(P.z - (c.z ?? 0)) < 2) check(P.x, P.y, true);
+      if (Math.abs(P.z - (c.z ?? 0)) < 2) {
+        check(P.x, P.y, true);
+        // kavşakta dönerken yandan gelen araç oyuncunun içinden geçiyordu: çok yakındaysa ve üstüne gidiyorsa dur
+        const dx = P.x - c.x, dy = P.y - c.y;
+        if (dx * dx + dy * dy < 36 && dx * fx + dy * fy > 0.5) { gap = Math.min(gap, 5); playerAhead = true; c.speed = Math.max(0, c.speed - 20 * dt); }
+      }
       if (gap < 30) target = Math.min(target, Math.max(0, (gap - 7) * 1.1));
       const acc = target > c.speed ? 3 : 7;
       c.speed += Math.sign(target - c.speed) * Math.min(Math.abs(target - c.speed), acc * dt);
@@ -283,15 +283,16 @@ export class Traffic {
 
   private render() {
     const col = new THREE.Color();
-    this.body.count = this.dark.count = this.lights.count = this.cars.length;
+const n = [0, 0, 0];
     this.cars.forEach((c, i) => {
       this.q.setFromAxisAngle(this.up, c.h + Math.PI / 2);
       this.m4.compose(this.v.set(c.x, 0.18 + heightAt(c.x, c.y) + (c.z ?? 0), -c.y), this.q, this.one);
-      this.body.setMatrixAt(i, this.m4); this.dark.setMatrixAt(i, this.m4); this.lights.setMatrixAt(i, this.m4);
-      this.body.setColorAt(i, col.set(COLORS[c.color]));
+      const t = c.type ??= typeOf(c), b = this.bodies[t], k = n[t]++; // tip bir kez seçilir: araç yol değiştirince şekil değiştirmesin
+      b.setMatrixAt(k, this.m4); b.setColorAt(k, col.set(COLORS[c.color]));
+      this.blobs.setMatrixAt(i, this.m4);
     });
-    for (const m of [this.body, this.dark, this.lights]) m.instanceMatrix.needsUpdate = true;
-    if (this.body.instanceColor) this.body.instanceColor.needsUpdate = true;
+    this.blobs.count = this.cars.length; this.blobs.instanceMatrix.needsUpdate = true;
+    this.bodies.forEach((b, t) => { b.count = n[t]; b.visible = n[t] > 0; b.instanceMatrix.needsUpdate = true; if (b.instanceColor) b.instanceColor.needsUpdate = true; });
 
     this.pedBody.count = this.pedHead.count = this.peds.length;
     this.pedLeg.count = this.pedArm.count = this.peds.length * 2;

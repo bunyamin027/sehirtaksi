@@ -6,16 +6,23 @@
 //   Notify → @capacitor/local-notifications
 import { PRODUCTS, type ProductId } from '../game/catalog';
 
+/** ok: ödül hak edildi · closed: reklam yarıda kapatıldı · unavailable: reklam yüklenemedi */
+export type AdResult = 'ok' | 'closed' | 'unavailable';
+/** pending: ödeme onay bekliyor (Satın Almak İçin Sor, havale vb.) */
+export type PurchaseResult = 'ok' | 'cancelled' | 'pending' | 'unavailable' | 'error';
+
 export interface Ads {
-  showRewarded(reason: string): Promise<boolean>;
+  showRewarded(reason: string): Promise<AdResult>;
   /** AB/İngiltere: reklam onayını değiştirme girişi gerekiyorsa true (UMP) */
   privacyRequired?(): boolean;
   showPrivacy?(): Promise<void>;
 }
 export interface Store {
   price(id: ProductId): string;
-  purchase(id: ProductId): Promise<boolean>;
-  restore(): Promise<ProductId[]>;     // sahip olunan kalıcı ürünler
+  purchase(id: ProductId): Promise<PurchaseResult>;
+  restore(): Promise<ProductId[]>;     // sahip olunan kalıcı ürünler (mağazaya ulaşılamazsa hata fırlatır)
+  /** Fiyatlar henüz gelmediyse yeniden iste; gelince true. */
+  refresh?(): Promise<boolean>;
 }
 export interface Notify { scheduleComeback(text: string, afterHours: number): void | Promise<void>; cancelAll(): void | Promise<void> }
 
@@ -34,7 +41,7 @@ function modal(html: string, buttons: { label: string; value: string; primary?: 
 }
 
 class TestAds implements Ads {
-  showRewarded(reason: string): Promise<boolean> {
+  showRewarded(reason: string): Promise<AdResult> {
     return new Promise(resolve => {
       const el = document.createElement('div');
       el.className = 'tad';
@@ -46,7 +53,7 @@ class TestAds implements Ads {
         n--; (el.querySelector('.tadN') as HTMLElement).textContent = n > 0 ? String(n) : '✓';
         if (n <= 0) { clearInterval(iv); btn.disabled = false; btn.textContent = 'Ödülü al'; }
       }, 1000);
-      btn.onclick = () => { el.remove(); resolve(n <= 0); };
+      btn.onclick = () => { el.remove(); resolve(n <= 0 ? 'ok' : 'closed'); };
     });
   }
 }
@@ -59,9 +66,9 @@ class TestStore implements Store {
     const p = PRODUCTS.find(x => x.id === id)!;
     const v = await modal(`<b>Test satın alma</b><p>${p.title} — ${p.testPrice}</p><p class="small">Test modu: gerçek ödeme alınmaz.</p>`,
       [{ label: 'İptal', value: 'no' }, { label: 'Satın al (test)', value: 'yes', primary: true }]);
-    if (v !== 'yes') return false;
+    if (v !== 'yes') return 'cancelled' as const;
     if (p.kind === 'non_consumable') { try { localStorage.setItem(this.key, JSON.stringify([...new Set([...this.owned(), id])])); } catch { /* */ } }
-    return true;
+    return 'ok' as const;
   }
   async restore() { return this.owned(); }
 }
@@ -78,11 +85,14 @@ const IS_NATIVE = Capacitor.isNativePlatform();
 const IS_IOS = Capacitor.getPlatform() === 'ios';
 const env = import.meta.env as Record<string, string | undefined>;
 
+/** Cihaz denemesi derlemesi (VITE_DEVICE_TEST=1): .env'de gerçek kimlik olsa da yalnız Google'ın TEST reklamları. Mağazaya gönderilmez. */
+const DEVICE_TEST = env.VITE_DEVICE_TEST === '1';
+const adUnit = (id: string | undefined) => (DEVICE_TEST ? undefined : id);
 // AdMob: .env dosyasında gerçek kimlikler yoksa Google'ın herkese açık TEST reklam birimleri kullanılır.
 const ADMOB_REWARDED = IS_IOS
-  ? env.VITE_ADMOB_REWARDED_IOS ?? 'ca-app-pub-3940256099942544/1712485313'
-  : env.VITE_ADMOB_REWARDED_ANDROID ?? 'ca-app-pub-3940256099942544/5224354917';
-const ADMOB_TESTING = !(IS_IOS ? env.VITE_ADMOB_REWARDED_IOS : env.VITE_ADMOB_REWARDED_ANDROID);
+  ? adUnit(env.VITE_ADMOB_REWARDED_IOS) ?? 'ca-app-pub-3940256099942544/1712485313'
+  : adUnit(env.VITE_ADMOB_REWARDED_ANDROID) ?? 'ca-app-pub-3940256099942544/5224354917';
+const ADMOB_TESTING = !adUnit(IS_IOS ? env.VITE_ADMOB_REWARDED_IOS : env.VITE_ADMOB_REWARDED_ANDROID);
 // RevenueCat: anahtar yoksa satın almalar test modunda kalır.
 const RC_KEY = IS_IOS ? env.VITE_REVENUECAT_IOS : env.VITE_REVENUECAT_ANDROID;
 
@@ -119,46 +129,61 @@ class NativeAds implements Ads {
     } catch (e) { console.warn('UMP', e); }
     await AdMob.initialize({ initializeForTesting: ADMOB_TESTING });
   })();
-  async showRewarded(): Promise<boolean> {
+  async showRewarded(): Promise<AdResult> {
     const { AdMob, RewardAdPluginEvents } = await import('@capacitor-community/admob');
     try {
-      await this.ready;
-      await AdMob.prepareRewardVideoAd({ adId: ADMOB_REWARDED, isTesting: ADMOB_TESTING, npa: this.npa });
-    } catch { return false; }
+      const load = this.ready.then(() => AdMob.prepareRewardVideoAd({ adId: ADMOB_REWARDED, isTesting: ADMOB_TESTING, npa: this.npa }));
+      // ağ yoksa oyuncu sonsuza dek beklemesin
+      await Promise.race([load, new Promise((_, no) => setTimeout(() => no(new Error('zaman aşımı')), 20000))]);
+    } catch (e) { console.warn('reklam', e); return 'unavailable'; }
     return new Promise(resolve => {
       let rewarded = false; const hs: { remove(): Promise<void> }[] = [];
-      const done = (v: boolean) => { hs.forEach(h => h.remove()); resolve(v); };
+      const done = (v: AdResult) => { hs.forEach(h => h.remove()); resolve(v); };
       Promise.all([
         AdMob.addListener(RewardAdPluginEvents.Rewarded, () => { rewarded = true; }),
-        AdMob.addListener(RewardAdPluginEvents.Dismissed, () => done(rewarded)),
-        AdMob.addListener(RewardAdPluginEvents.FailedToShow, () => done(false)),
-      ]).then(h => { hs.push(...h); AdMob.showRewardVideoAd().catch(() => done(false)); });
+        AdMob.addListener(RewardAdPluginEvents.Dismissed, () => done(rewarded ? 'ok' : 'closed')),
+        AdMob.addListener(RewardAdPluginEvents.FailedToShow, () => done('unavailable')),
+      ]).then(h => { hs.push(...h); AdMob.showRewardVideoAd().catch(() => done('unavailable')); });
     });
   }
 }
 
 class NativeStore implements Store {
   private prices = new Map<string, string>();
-  private ready = (async () => {
-    const { Purchases, PRODUCT_CATEGORY } = await import('@revenuecat/purchases-capacitor');
-    await Purchases.configure({ apiKey: RC_KEY! });
-    const { products } = await Purchases.getProducts({ productIdentifiers: PRODUCTS.map(p => p.id), type: PRODUCT_CATEGORY.NON_SUBSCRIPTION });
-    for (const p of products) this.prices.set(p.identifier, p.priceString);
-  })().catch(e => console.warn('RevenueCat', e));
+  private configured = import('@revenuecat/purchases-capacitor').then(({ Purchases }) => Purchases.configure({ apiKey: RC_KEY! }));
+  private loading: Promise<boolean> | null = null;
+  constructor() { this.refresh(); }
+  /** Açılışta ağ yoksa fiyatlar boş kalmasın: garaj açılınca yeniden denenir. */
+  refresh(): Promise<boolean> {
+    if (this.prices.size) return Promise.resolve(true);
+    return (this.loading ??= (async () => {
+      const { Purchases, PRODUCT_CATEGORY } = await import('@revenuecat/purchases-capacitor');
+      await this.configured;
+      const { products } = await Purchases.getProducts({ productIdentifiers: PRODUCTS.map(p => p.id), type: PRODUCT_CATEGORY.NON_SUBSCRIPTION });
+      for (const p of products) this.prices.set(p.identifier, p.priceString);
+      return this.prices.size > 0;
+    })().catch(e => { console.warn('RevenueCat', e); return false; }).finally(() => { this.loading = null; }));
+  }
   price(id: ProductId) { return this.prices.get(id) ?? '…'; }
-  async purchase(id: ProductId) {
-    const { Purchases, PRODUCT_CATEGORY } = await import('@revenuecat/purchases-capacitor');
-    await this.ready;
+  async purchase(id: ProductId): Promise<PurchaseResult> {
+    const { Purchases, PRODUCT_CATEGORY, PURCHASES_ERROR_CODE } = await import('@revenuecat/purchases-capacitor');
     try {
+      await this.configured;
       const { products } = await Purchases.getProducts({ productIdentifiers: [id], type: PRODUCT_CATEGORY.NON_SUBSCRIPTION });
-      if (!products[0]) return false;
+      if (!products[0]) return 'unavailable';
       await Purchases.purchaseStoreProduct({ product: products[0] });
-      return true;
-    } catch { return false; } // kullanıcı iptal etti ya da hata
+      return 'ok';
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR) return 'cancelled';
+      if (code === PURCHASES_ERROR_CODE.PAYMENT_PENDING_ERROR) return 'pending';
+      console.warn('satın alma', e);
+      return code === PURCHASES_ERROR_CODE.NETWORK_ERROR || code === PURCHASES_ERROR_CODE.STORE_PROBLEM_ERROR ? 'unavailable' : 'error';
+    }
   }
   async restore() {
     const { Purchases } = await import('@revenuecat/purchases-capacitor');
-    await this.ready;
+    await this.configured;
     const { customerInfo } = await Purchases.restorePurchases();
     const owned = new Set(customerInfo.nonSubscriptionTransactions.map(t => t.productIdentifier));
     return PRODUCTS.filter(p => p.kind === 'non_consumable' && owned.has(p.id)).map(p => p.id);

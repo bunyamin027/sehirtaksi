@@ -23,55 +23,61 @@ await s.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoin
 await s.send('Page.addScriptToEvaluateOnNewDocument', { source: `
   try {
     localStorage.setItem('sehirtaksi.lang', ${JSON.stringify(lang)});
-    localStorage.setItem('starterShown', '1');
+    localStorage.setItem('starterShown', '1'); localStorage.setItem('coach', '1');
     localStorage.setItem('timeMode', 'day');
     if (!sessionStorage.getItem('keepPos')) Object.keys(localStorage).filter(k => k.startsWith('pos_')).forEach(k => localStorage.removeItem(k));
   } catch {}
   addEventListener('DOMContentLoaded', () => { const st = document.createElement('style');
-    st.textContent = '#login,#fps,#help,.tmodal,#toast,#mWarn{display:none!important}' + (${JSON.stringify(dev === 'header' || dev === 'search')} ? '.ov:not(#credit),#touch,#speedo,#mini,.lbl3d{visibility:hidden!important}' : ''); document.head.appendChild(st); });
+    st.textContent = '#login,#fps,#help,.tmodal,#toast,#mWarn,#banner{display:none!important}' + (${JSON.stringify(dev === 'header' || dev === 'search')} ? '.ov:not(#credit),#touch,#speedo,#mini,.lbl3d{visibility:hidden!important}' : ''); document.head.appendChild(st); });
 ` });
 
 const shot = async name => {
-  await sleep(400);
+  // dibimizde trafik aracı varken çekme (düğmelerin altına giriyor)
+  if (name !== 'cities') for (let i = 0; i < 40; i++) { if (await s.evaluate(`!__dbg.traffic.cars.some(c => Math.hypot(c.x - __dbg.car.x, c.y - __dbg.car.y) < 14)`)) break; await sleep(250); }
   const r = await s.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
   writeFileSync(`${OUT}/${dev}-${lang}-${name}.png`, Buffer.from(r.data, 'base64'));
   console.log('✓', dev, lang, name);
 };
 const ev = s.evaluate;
 
-async function boot(city = 'gaziantep', at = '') {
-  await s.send('Page.navigate', { url: `${URL}?city=${city}&q=high${at ? '&at=' + at : ''}` });
-  await sleep(1500);
+// her sahne başka bir şehirde: [şehir, x,y,yön, günün saati, ivmelenme süresi]
+const SCENES = {
+  drive: ['izmir', '428,896,-0.32', 'day', 3],
+  offer: ['istanbul', '1119.5,285.4,0.3', 'day', 4],
+  top: ['gaziantep', '41.3,184.5,0.25', 'day', 4],
+  garage: ['izmir', '1071.3,1903.7,-1.9', 'day', 1],
+  night: ['ankara', '-75.6,20.7,2.9', 'night', 4],
+  cockpit: ['gaziantep', '-30,160,0.1', 'day', 5],
+};
+const show = id => `document.getElementById('${id}').classList.contains('show')`;
+async function boot(city, at, mode) {
+  await s.send('Page.navigate', { url: `${URL}?city=${city}&q=high&at=${at}` });
+  await sleep(1200);
   await s.waitFor('window.__dbg && __dbg.ready()', 90000);
-  await ev(`(() => { const d = __dbg; d.saveData.money = 48750; d.saveData.xp = 5200; d.ui.wallet(d.saveData);
-    document.querySelectorAll('.tmodal').forEach(e => e.remove()); return 1; })()`);
-  await sleep(4000);
+  await ev(`(() => { const d = __dbg; d.saveData.money = 48750; d.saveData.xp = 5200; d.ui.wallet(d.saveData); d.sky.setMode('${mode}');
+    // mağaza karesinde marka adı olmasın: yalnız park, müze, çarşı, istasyon, turistik yer
+    const ok = p => ['park', 'muze', 'turistik', 'istasyon', 'carsi'].includes(p.type) && !/arkas|ziraat|banka|center|sanat|sabanc|koç|kilise|hotel|otel|a\\.?ş/i.test(p.name) && p.name.length < 30;
+    const mk = d.missions.makeJob.bind(d.missions); d.missions.makeJob = h => { for (let i = 0; i < 400; i++) { const j = mk(h); if (j && j.type !== 'havalimani' && ok(j.from) && ok(j.to)) return j; } return null; };
+    d.labels.cand = d.labels.cand.filter(ok);
+    if (${show('login')}) document.getElementById('lTake').click(); document.querySelectorAll('.tmodal').forEach(e => e.remove()); return 1; })()`);
+  await sleep(3500);
 }
-const drive = async (sec, speed = 11) => { await ev(`__dbg.dbg.auto = true; __dbg.dbg.speed = ${speed}`); await sleep(sec * 1000); };
+const drive = async (sec, speed = 11) => { await ev(`__dbg.dbg.rail = true; __dbg.dbg.auto = true; __dbg.dbg.speed = ${speed}`); await sleep(sec * 1000); };
 
-if (want.some(w => w !== 'cities')) {
-  await boot();
-  await drive(6);
-  if (want.includes('offer') || want.includes('drive') || want.includes('top')) {
-    await ev('__dbg.offer()');
-    await s.waitFor(`document.getElementById('notif').classList.contains('show')`, 20000);
-    await sleep(900);
-    if (want.includes('offer')) await shot('offer');
-    await ev('__dbg.missions.accept()');
-    await drive(8);
-    await s.waitFor('__dbg.car.kmh > 22', 25000).catch(() => {});
-    if (want.includes('drive')) await shot('drive');
-    if (want.includes('top')) { await ev(`__dbg.cam('top')`); await sleep(2500); await shot('top'); await ev(`__dbg.cam('chase')`); }
+for (const w of want.filter(w => SCENES[w])) {
+  const [city, at, mode, sec] = SCENES[w];
+  await boot(city, at, mode);
+  if (w === 'garage') {
+    await ev(`__dbg.input.throttle = 0; __dbg.garage.open('cars')`); await sleep(2500); await shot(w); continue;
   }
-  if (want.includes('cockpit')) { await ev(`__dbg.cam('cockpit')`); await drive(4); await s.waitFor('__dbg.car.kmh > 22', 20000).catch(() => {}); await shot('cockpit'); await ev(`__dbg.cam('chase')`); }
-  if (want.includes('night')) { await ev(`__dbg.sky.setMode('night')`); await drive(6); await s.waitFor('__dbg.car.kmh > 22', 20000).catch(() => {}); await shot('night'); await ev(`__dbg.sky.setMode('day')`); }
-  if (want.includes('garage')) {
-    await ev('__dbg.dbg.auto = false; __dbg.input.throttle = 0; __dbg.input.brake = 1'); await sleep(2500);
-    await ev(`__dbg.garage.open('cars')`); await sleep(2500); await shot('garage'); await ev('__dbg.garage.close()');
-  }
+  await ev('__dbg.offer()'); await s.waitFor(show('notif'), 20000);
+  if (w === 'offer') { await drive(sec, 9); if (!(await ev(show('notif')))) { await ev('__dbg.offer()'); await s.waitFor(show('notif'), 20000); } await sleep(700); await shot(w); continue; }
+  await ev('__dbg.missions.accept()'); if (w !== 'drive') await ev(`__dbg.cam('${{ top: 'top', cockpit: 'cockpit' }[w] ?? 'chase'}')`);
+  await drive(sec); await s.waitFor('__dbg.car.kmh > 22', 12000).catch(() => {}); await shot(w);
 }
 if (want.includes('cities')) {
-  await ev(`localStorage.removeItem('sehir-taksi-city')`);
+  await s.send('Page.navigate', { url: 'about:blank' }); await s.send('Page.navigate', { url: URL });
+  await s.waitFor('document.body', 5000); await ev(`localStorage.removeItem('sehir-taksi-city')`);
   await s.send('Page.navigate', { url: URL });
   await s.waitFor(`document.querySelector('#citySel.show .csRow')`, 30000);
   await sleep(1200); await shot('cities');

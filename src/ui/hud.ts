@@ -27,16 +27,16 @@ export class Hud {
     const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25;
     g.lineWidth = 14; g.lineCap = 'round';
     g.beginPath(); g.arc(125, 125, 92, a0, a1); g.strokeStyle = 'rgba(255,255,255,.12)'; g.stroke();
-    g.beginPath(); g.arc(125, 125, 92, a0, a0 + (a1 - a0) * Math.min(1, v / 140)); g.strokeStyle = '#f7c600'; g.stroke();
+    if (v > 0) { g.beginPath(); g.arc(125, 125, 92, a0, a0 + (a1 - a0) * Math.min(1, v / 140)); g.strokeStyle = '#f7c600'; g.stroke(); }
     g.fillStyle = '#fff'; g.font = '800 72px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(String(v), 125, 112);
     g.font = '700 22px system-ui, sans-serif'; g.fillStyle = reverse ? '#ff5a4f' : 'rgba(255,255,255,.6)';
     g.fillText(reverse ? L('GERİ', 'REV') : L('km/sa', 'km/h'), 125, 154);
     // yakıt çubuğu
     const low = fuel < 0.15;
-    g.fillStyle = 'rgba(255,255,255,.14)'; g.beginPath(); g.roundRect(70, 186, 110, 14, 7); g.fill();
-    g.fillStyle = low ? '#ff5a4f' : '#3ccf7a'; g.beginPath(); g.roundRect(70, 186, Math.max(8, 110 * fuel), 14, 7); g.fill();
-    g.font = '20px system-ui, "Apple Color Emoji", sans-serif'; g.fillText('⛽', 52, 194);
+    g.fillStyle = 'rgba(255,255,255,.14)'; g.beginPath(); g.roundRect(98, 190, 78, 14, 7); g.fill();
+    g.fillStyle = low ? '#ff5a4f' : '#3ccf7a'; g.beginPath(); g.roundRect(98, 190, Math.max(8, 78 * fuel), 14, 7); g.fill();
+    g.font = '20px system-ui, "Apple Color Emoji", sans-serif'; g.fillText('⛽', 83, 198);
   }
 
   /** Araç yönü yukarı bakan mini harita. x,y paket koordinatı; heading radyan (doğudan CCW). */

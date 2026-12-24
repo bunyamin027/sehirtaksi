@@ -78,7 +78,7 @@ export class Missions {
     private places: { name: string; x: number; y: number }[] = [],
   ) {
     view.wallet(data);
-    this.timer = 35; // ilk çağrı: önce biraz serbest sür
+    this.timer = data.trips === 0 ? 6 : 35; // yeni oyuncu hemen iş alsın; sonra önce biraz serbest sürüş
   }
 
   get inHot() { return !!this.hot && Math.hypot(this.hot.x - this.car.x, this.hot.y - this.car.y) < Missions.HOT_R; }
@@ -204,6 +204,9 @@ export class Missions {
     this.job = j; this.phase = 'offer'; this.accept();
   }
 
+  /** başarısız olup bekleyen iş (reklam açılmazsa kart yeniden gösterilir) */
+  get failedJob() { return this.phase === 'failed' ? this.lastJob : null; }
+
   giveUp() { if (this.phase === 'failed') { this.phase = 'idle'; this.timer = this.nextWait(); this.lastJob = null; } }
 
   /** Ödüllü reklam: son ödemeyi tekrar ver. */
@@ -231,7 +234,7 @@ export class Missions {
       }
       case 'offer':
         this.timer -= dt;
-        if (this.timer <= 0) { this.view.hideOffer(); this.phase = 'idle'; this.timer = this.nextWait(); }
+        if (this.timer <= 0) this.decline(); // süresi dolan teklif iş sayılmasın
         return;
       case 'failed':
         return;

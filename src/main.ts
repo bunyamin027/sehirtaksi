@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { Car } from './car/physics';
 import { Input } from './car/input';
-import { makeCar, buildCar, loadCarModels } from './car/taxiModel';
+import { makeCar, buildCar, loadCarModels, setPlateCode } from './car/taxiModel';
+import { initEnv } from './world/env';
+import { grain } from './world/grain';
 import { textTexture } from './world/textures';
 import { cachedFetch, fetchBinary, parseGraph, type Graph, type Manifest } from './world/format';
 import { hasTerrain, heightAt, loadHeight } from './world/terrain';
@@ -18,18 +20,19 @@ import { Missions, JOB_INFO } from './game/missions';
 import { Router } from './game/router';
 import { initStorage, load as loadSave, save as writeSave, upgradesOf } from './game/save';
 import { CARS, PAINTS, PRODUCTS, effectiveStats, type ProductId } from './game/catalog';
-import { checkLogin, ensureDaily, trackTrip } from './game/daily';
+import { checkLogin, ensureDaily, setAirport, trackTrip } from './game/daily';
 import { ads, store, notify, askNotificationPermission, ADS_TEST_MODE, TEST_MODE, modal } from './monetization';
 import { Capacitor } from '@capacitor/core';
-import { initNative } from './native';
+import { hideSplash, initNative } from './native';
 import { Garage } from './ui/garage';
 import { Beacon, GpsLine } from './world/markers';
 import { Traffic } from './game/traffic';
 import { Sky, TIME_LABEL, type TimeMode } from './world/sky';
 import { Sound } from './audio/sound';
-import { L, LANG, applyStatic, num, setLang } from './i18n';
+import { L, LANG, TOUCH, applyStatic, num, setLang } from './i18n';
 
 applyStatic();
+hideSplash(); // durum çubuğu şehir seçiminde de gizli olsun
 
 // ---------------------------------------------------------------- şehir
 const catalog = await loadCatalog();
@@ -55,11 +58,15 @@ input.onQuality = () => {
 };
 
 // ---------------------------------------------------------------- sahne
-const renderer = new THREE.WebGLRenderer({ antialias: HIGH, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, HIGH ? 2 : 1.25));
+const renderer = new THREE.WebGLRenderer({ antialias: HIGH || input.isTouch, powerPreference: 'high-performance' });
+// telefon: keskin başla, kare hızı düşerse çözünürlüğü kademeli azalt (adaptRes)
+let pxr = Math.min(devicePixelRatio, HIGH ? 2 : input.isTouch ? 1.75 : 1.25);
+renderer.setPixelRatio(pxr);
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = HIGH;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// gölge telefonda da açık (küçük harita, yakın çevre); yavaş cihazda adaptRes kapatır ve bunu hatırlar
+const SHADOWS = HIGH || localStorage.getItem('noShadow') !== '1';
+renderer.shadowMap.enabled = SHADOWS;
+renderer.shadowMap.type = HIGH ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 document.getElementById('app')!.appendChild(renderer.domElement);
@@ -73,28 +80,40 @@ const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.5, VI
 const hemi = new THREE.HemisphereLight('#d6e8ff', '#bfa983', 1.25);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight('#fff0d8', 2.6);
-if (HIGH) {
+const SHADOW_R = HIGH ? 90 : 55, SHADOW_PX = HIGH ? 2048 : 1024;
+if (SHADOWS) {
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  const sc = sun.shadow.camera; sc.left = -110; sc.right = 110; sc.top = 110; sc.bottom = -110; sc.near = 10; sc.far = 600;
-  sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.4;
+  sun.shadow.mapSize.set(SHADOW_PX, SHADOW_PX);
+  const sc = sun.shadow.camera; sc.left = -SHADOW_R; sc.right = SHADOW_R; sc.top = SHADOW_R; sc.bottom = -SHADOW_R; sc.near = 10; sc.far = 600;
+  sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.12; sun.shadow.intensity = 0.72; // kışın alçak güneşte sokaklar kararmasın
 }
 scene.add(sun, sun.target);
 
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(VIEW * 3, VIEW * 3), new THREE.MeshStandardMaterial({ color: '#cdbb96', roughness: 1 }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(VIEW * 3, VIEW * 3), grain(new THREE.MeshStandardMaterial({ color: '#cdbb96', roughness: 1 }), 0.5));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true;
 scene.add(ground);
 
 // ---------------------------------------------------------------- veri
 const loadingEl = document.getElementById('loading')!;
 loadingEl.textContent = L(`${chosen.entry.name} yükleniyor…`, `Loading ${chosen.entry.name}…`);
-const manifest: Manifest = await (await cachedFetch(BASE + 'manifest.json')).json();
-const graph: Graph = parseGraph(await fetchBinary(BASE + 'graph.bin'));
+/** Paket okunamazsa oyuncu boş yükleme ekranında kalmasın: yeniden dene ya da başka şehir seç. */
+function showLoadError() {
+  loadingEl.innerHTML = `<div class="loadErr"><b>${L('Şehir yüklenemedi', 'Could not load the city')}</b><p>${L('Bağlantını kontrol edip yeniden dene.', 'Check your connection and try again.')}</p>
+    <div class="tbtns"><button data-a="city">${L('Şehir seç', 'Choose a city')}</button><button class="p" data-a="retry">${L('Yeniden dene', 'Try again')}</button></div></div>`;
+  loadingEl.onclick = ev => {
+    const a = (ev.target as HTMLElement).dataset?.a; if (!a) return;
+    if (a === 'city') try { sessionStorage.setItem('pickCity', '1'); } catch { /* */ }
+    location.reload();
+  };
+}
+function loadFailed(e: unknown): never { console.error('şehir', e); showLoadError(); throw e; }
+const manifest: Manifest = await cachedFetch(BASE + 'manifest.json').then(r => { if (!r.ok) throw new Error(`manifest ${r.status}`); return r.json(); }).catch(loadFailed);
+const graph: Graph = await fetchBinary(BASE + 'graph.bin').then(parseGraph).catch(loadFailed);
 await loadHeight(manifest.terrain ? BASE + manifest.terrain : undefined);
 document.getElementById('credit')!.textContent = L(manifest.attribution, '© OpenStreetMap contributors (ODbL)');
 
 const tiles = new TileManager(scene, BASE, manifest, VIEW, HIGH ? 3 : 2);
-tiles.shadows = HIGH;
+tiles.shadows = SHADOWS;
 tiles.detailRadius = HIGH ? 650 : 380;
 const hud = new Hud(manifest.pois);
 const labels = new LandmarkLabels(scene, manifest.pois);
@@ -109,19 +128,31 @@ const carAlt = () => (Number.isNaN(car.alt) ? heightAt(car.x, car.y) + car.z : c
 if (import.meta.env.DEV) Object.assign(window, { __car: car, __scene: scene }); // geliştirme: konsoldan inceleme
 await initStorage();
 const saveData = loadSave();
+setAirport(manifest.pois.some(p => p.type === 'havalimani'));
 ensureDaily(saveData);
 // TEST: gerçekçi modelli araçlar denemek için ücretsiz açık. Mağaza sürümünden önce false yap.
 const TEST_UNLOCK_REAL_CARS = false;
 if (TEST_UNLOCK_REAL_CARS) for (const id of ['elektrik', 'vip']) if (!saveData.ownedCars.includes(id)) saveData.ownedCars.push(id);
-await loadCarModels(renderer, CARS.filter(c => c.glb).map(c => c.glb!));
-let taxi = makeCar('#f5c400', true);
+initEnv(renderer);
+setPlateCode(chosen.entry.plate);
+await loadCarModels(CARS.filter(c => c.glb).map(c => c.glb!));
+let taxi = makeCar('#f5b400', true);
 scene.add(taxi);
 // farlar: gece açılır
 const headlight = new THREE.SpotLight('#fff4d6', 0, 70, 0.55, 0.5, 1.2);
 headlight.position.set(0, 0.9, 2.2); headlight.target.position.set(0, 0, 14);
 taxi.add(headlight, headlight.target);
-const beamMat = new THREE.MeshBasicMaterial({ color: '#fff3c8', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
-const beam = new THREE.Mesh(new THREE.PlaneGeometry(6, 16).rotateX(-Math.PI / 2).translate(0, 0.35, 10.5), beamMat);
+const beamTex = (() => { // öne doğru açılıp sönen huzme (düz dikdörtgen halı gibi duruyordu)
+  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d')!, im = g.createImageData(64, 128);
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) {
+    const far = 1 - y / 127, half = 0.3 + 0.7 * far, u = Math.abs(x / 31.5 - 1) / half; // tuval üstü = uzak uç
+    const v = Math.max(0, 1 - u * u) * Math.pow(1 - far, 0.8) * 255, o = (y * 64 + x) * 4;
+    im.data[o] = im.data[o + 1] = im.data[o + 2] = v; im.data[o + 3] = 255;
+  }
+  g.putImageData(im, 0, 0); return new THREE.CanvasTexture(c);
+})();
+const beamMat = new THREE.MeshBasicMaterial({ map: beamTex, color: '#fff3c8', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+const beam = new THREE.Mesh(new THREE.PlaneGeometry(6, 16).rotateX(-Math.PI / 2).rotateY(Math.PI).translate(0, 0.35, 10.5), beamMat);
 taxi.add(beam);
 
 /** Garaj seçimlerini modele ve fiziğe uygula. */
@@ -130,7 +161,10 @@ function applyGarage() {
   const paint = PAINTS.find(p => p.id === saveData.paint) ?? PAINTS[0];
   const next = buildCar(paint.hex, true, model.dims, saveData.wrap, model.glb);
   next.position.copy(taxi.position); next.rotation.copy(taxi.rotation);
-  scene.remove(taxi); taxi = next; scene.add(taxi);
+  scene.remove(taxi);
+  taxi.remove(headlight, headlight.target, beam);
+  taxi.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) for (const t of [m.material].flat()) t.dispose(); }); // eski boya/yansıma kayıtları birikmesin
+  taxi = next; scene.add(taxi);
   headlight.position.set(0, 0.9, model.dims.l / 2); taxi.add(headlight, headlight.target, beam);
   Object.assign(car.mul, effectiveStats(model, upgradesOf(saveData)));
   car.len = model.dims.l; car.wid = model.dims.w; car.allTerrain = !!model.offroad;
@@ -139,7 +173,9 @@ applyGarage();
 
 const sky = new Sky(scene, hemi, sun, renderer, manifest.center[1], manifest.center[0]);
 const TIME_MODES: TimeMode[] = ['random', 'day', 'dusk', 'night'];
+const savedTime = localStorage.getItem('timeMode');
 sky.setMode((TIME_MODES as string[]).includes(localStorage.getItem('timeMode') ?? '') ? localStorage.getItem('timeMode') as TimeMode : 'random');
+if (!savedTime && saveData.trips < 3) { sky.setMode('day'); sky.mode = 'random'; } // ilk izlenim karanlıkta olmasın
 const sound = new Sound();
 const unlockAudio = () => sound.unlock();
 addEventListener('pointerdown', unlockAudio); addEventListener('keydown', unlockAudio);
@@ -214,18 +250,49 @@ const beacon = new Beacon(scene);
 const gps = new GpsLine(scene);
 gps.heightAt = (x, y, z) => { const s = tiles.surface(x, y, z); return s.d < 3 ? s.z : z; };
 let missions: Missions;
+// Duraklatma: açık panel/pencere başına bir tutucu; hepsi kapanınca oyun sürer.
+const holds = new Set<string>();
+let paused = false;
+function hold(k: string, on: boolean) {
+  if (on) holds.add(k); else holds.delete(k);
+  paused = holds.size > 0; missions.paused = paused; if (paused) input.release();
+  document.body.classList.toggle('paused', paused); // sürüş düğmeleri gizlenir
+}
+async function ask(html: string, btns: { label: string; value: string; primary?: boolean }[]) {
+  hold('modal', true); const v = await modal(html, btns); hold('modal', false); return v;
+}
+/** Bekleme perdesi: reklam ya da satın alma hazırlanırken ekran donmuş görünmesin. */
+async function busy<T>(text: string, job: Promise<T>): Promise<T> {
+  const el = document.createElement('div'); el.className = 'tmodal'; el.innerHTML = '<div class="tbox"><div class="spin"></div></div>';
+  el.firstElementChild!.append(text); document.body.appendChild(el); hold('busy', true);
+  try { return await job; } finally { el.remove(); hold('busy', false); }
+}
 /** Ödüllü reklam: reklamsız paket varsa doğrudan ver. Reklam sırasında oyun duraklar. */
 async function rewarded(reason: string): Promise<boolean> {
   if (saveData.noAds) return true;
-  paused = true; sound.setMuted(true);
-  const ok = await ads.showRewarded(reason);
-  paused = garage.isOpen; sound.setMuted(false);
-  return ok;
+  sound.setHush(true);
+  const r = await busy(L('Reklam yükleniyor…', 'Loading ad…'), ads.showRewarded(reason)).catch(() => 'unavailable' as const);
+  sound.setHush(false); sound.unlock();
+  if (r === 'unavailable') ui.toast(L('Şu an reklam yok, biraz sonra tekrar dene', 'No ad available right now, try again later'));
+  else if (r === 'closed') ui.toast(L('Ödül için reklamı sonuna kadar izle', 'Watch the whole ad to get the reward'));
+  return r === 'ok';
+}
+/** Satın al + sonucu oyuncuya söyle. Aynı anda tek işlem. */
+let buying = false;
+async function buy(id: ProductId): Promise<boolean> {
+  if (buying) return false;
+  buying = true;
+  const r = await busy(L('Mağazaya bağlanılıyor…', 'Connecting to the store…'), store.purchase(id)).catch(() => 'error' as const);
+  buying = false;
+  if (r === 'ok') { await grant(id); return true; }
+  if (r === 'pending') ui.toast(L('Ödeme onay bekliyor', 'Payment is waiting for approval'));
+  else if (r !== 'cancelled') ui.toast(r === 'unavailable' ? L('Mağazaya ulaşılamadı, daha sonra dene', 'Store unavailable, try again later') : L('Satın alma tamamlanamadı', 'Purchase could not be completed'));
+  return false;
 }
 const ui = new MissionUi({
   accept: () => missions.accept(), decline: () => missions.decline(),
   double: async amount => { if (await rewarded(L('Ücretin 2 katı', 'Double fare'))) { missions.grantExtra(amount); ui.toast(`+₺${num(amount)}`); sound.cash(); } },
-  retry: async () => { if (await rewarded(L('Görevi tekrar dene', 'Retry the job'))) missions.retry(); else missions.giveUp(); },
+  retry: async () => { if (await rewarded(L('Görevi tekrar dene', 'Retry the job'))) missions.retry(); else if (missions.failedJob) ui.failed(missions.failedJob); },
   giveUp: () => missions.giveUp(),
   end: () => missions.abandon(),
 });
@@ -244,7 +311,7 @@ function streetAt(x: number, y: number, r = 30) {
 }
 ui.describe = p => {
   const { mahalle, ilce } = locator.at(p.x, p.y), st = streetAt(p.x, p.y, 60);
-  return [st, mahalle && `${mahalle} Mah.`, !mahalle ? ilce : ''].filter(Boolean).join(' · ');
+  return [st, mahalle && L(`${mahalle} Mah.`, mahalle), !mahalle ? ilce : ''].filter(Boolean).join(' · ');
 };
 // GPS'siz sürüş: yol çizgisi ve mini harita rotası gizlenir, ücret %30 fazla
 let navOff = localStorage.getItem('navOff') === '1';
@@ -260,13 +327,13 @@ navBtn.onclick = () => {
 applyNav();
 Object.defineProperty(missions, 'crashTolerance', { get: () => (CARS.find(c => c.id === saveData.car)?.perk === 'tough' ? 2 : 1) });
 missions.onTrip = info => {
-  if (saveData.trips === 0) setTimeout(() => askNotificationPermission(), 4000); // ilk yolculuktan sonra
-  if (saveData.trips === 4) setTimeout(offerStarter, 6000);                     // 5. yolculuktan sonra bir kez
+  // sayaç bu çağrıdan önce artar: ilk yolculuk = 1
+  if (saveData.trips === 1) setTimeout(() => askNotificationPermission(), 4000); // ilk yolculuktan sonra
+  if (saveData.trips === 5) setTimeout(offerStarter, 6000);                     // 5. yolculuktan sonra bir kez
   return trackTrip(saveData, { ...info, hour: sky.hour });
 };
 
 // ---------------------------------------------------------------- garaj + mağaza
-let paused = false;
 async function grant(id: ProductId, restoring = false) {
   const p = PRODUCTS.find(x => x.id === id)!;
   if ('amount' in p && !restoring) saveData.money += p.amount; // geri yüklemede para tekrar verilmez
@@ -277,25 +344,27 @@ async function grant(id: ProductId, restoring = false) {
 /** Başlangıç paketi: 5. yolculuktan sonra bir kez gösterilir; sonra yalnız garaj mağazasında. */
 async function offerStarter() {
   if (localStorage.getItem('starterShown') || (saveData.noAds && saveData.ownedCars.includes('vip'))) return;
+  if (missions.active || paused || store.price('starter_pack') === '…') { setTimeout(offerStarter, 20000); return; } // uygun ana ertele
   localStorage.setItem('starterShown', '1');
-  if (missions.job) return;
-  paused = true; missions.paused = true;
-  const v = await modal(L(`<b>🎁 Başlangıç Paketi</b><p>VIP Siyah Taksi + ₺100.000 + reklamsız</p><p class="small">Yalnız bir kez gösterilir · ${store.price('starter_pack')}</p>`, `<b>🎁 Starter Pack</b><p>VIP Black Cab + ₺100,000 + no ads</p><p class="small">Shown only once · ${store.price('starter_pack')}</p>`),
+  const v = await ask(L(`<b>🎁 Başlangıç Paketi</b><p>VIP Siyah Taksi + ₺100.000 + reklamsız</p><p class="small">Yalnız bir kez gösterilir · ${store.price('starter_pack')}</p>`, `<b>🎁 Starter Pack</b><p>VIP Black Cab + ₺100,000 + no ads</p><p class="small">Shown only once · ${store.price('starter_pack')}</p>`),
     [{ label: L('Belki sonra', 'Maybe later'), value: 'no' }, { label: L('Satın al', 'Buy'), value: 'yes', primary: true }]);
-  paused = garage.isOpen; missions.paused = garage.isOpen;
-  if (v === 'yes' && await store.purchase('starter_pack')) { await grant('starter_pack'); ui.toast(L('Başlangıç paketi açıldı', 'Starter pack unlocked')); sound.cash(); }
+  if (v === 'yes' && await buy('starter_pack')) { ui.toast(L('Başlangıç paketi açıldı', 'Starter pack unlocked')); sound.cash(); }
 }
 const garage = new Garage(saveData, {
   apply: applyGarage,
   wallet: () => ui.wallet(saveData),
   price: id => store.price(id),
-  purchase: async id => { const ok = await store.purchase(id); if (ok) { await grant(id); ui.toast(L('Satın alındı', 'Purchased')); } return ok; },
+  purchase: async id => { const ok = await buy(id); if (ok) ui.toast(L('Satın alındı', 'Purchased')); return ok; },
+  refreshPrices: () => store.refresh?.() ?? Promise.resolve(false),
   privacyRequired: () => ads.privacyRequired?.() ?? false,
   showPrivacy: async () => { await ads.showPrivacy?.(); },
-  restore: async () => { const owned = await store.restore(); for (const id of owned) await grant(id, true); ui.toast(owned.length ? L('Satın alımlar geri yüklendi', 'Purchases restored') : L('Geri yüklenecek satın alım yok', 'No purchases to restore')); },
+  restore: async () => {
+    const owned = await busy(L('Mağazaya bağlanılıyor…', 'Connecting to the store…'), store.restore()).catch(() => null);
+    if (!owned) { ui.toast(L('Mağazaya ulaşılamadı, daha sonra dene', 'Store unavailable, try again later')); return; }
+    for (const id of owned) await grant(id, true); ui.toast(owned.length ? L('Satın alımlar geri yüklendi', 'Purchases restored') : L('Geri yüklenecek satın alım yok', 'No purchases to restore')); },
   ad: rewarded,
   toast: t => ui.toast(t),
-  onOpenChange: open => { paused = open; missions.paused = open; snapCam = true; if (open) camMode = 'garage'; else camMode = 'chase'; setCockpit(false); },
+  onOpenChange: open => { hold('garage', open); document.body.classList.toggle('garage', open); snapCam = true; if (open) camMode = 'garage'; else camMode = 'chase'; setCockpit(false); },
 });
 document.getElementById('gBtn')!.addEventListener('click', () => garage.toggle());
 
@@ -320,15 +389,16 @@ sLabel(); sBtn.onclick = () => { sound.setMuted(!sound.muted); sLabel(); };
 const langBtn = document.getElementById('aLang')!;
 langBtn.textContent = L('🌐 Dil: Türkçe', '🌐 Language: English');
 langBtn.onclick = () => setLang(LANG === 'tr' ? 'en' : 'tr');
-document.getElementById('aClose')!.onclick = () => about.classList.remove('show');
+const showAbout = (on: boolean) => { about.classList.toggle('show', on); if (on) about.scrollTop = 0; hold('about', on); };
+for (const id of ['aClose', 'aX']) document.getElementById(id)!.onclick = () => showAbout(false);
 document.getElementById('aRandom')!.onclick = () => {
-  about.classList.remove('show');
-  if (missions.job) { ui.toast(L('Önce yolculuğu bitir', 'Finish the ride first')); return; }
-  stopFuelNav(); randomStart();
+  showAbout(false);
+  if (missions.active) { ui.toast(L('Önce yolculuğu bitir', 'Finish the ride first')); return; }
+  missions.decline(); stopFuelNav(); randomStart();
 };
 document.getElementById('aCity')!.onclick = () => { try { sessionStorage.setItem('pickCity', '1'); } catch { /* */ } location.reload(); };
-document.getElementById('aBtn')!.onclick = () => about.classList.add('show');
-initNative({ back: () => { if (about.classList.contains('show')) { about.classList.remove('show'); return true; } if (garage.isOpen) { garage.close(); return true; } return false; } });
+document.getElementById('aBtn')!.onclick = () => showAbout(true);
+initNative({ back: () => { if (about.classList.contains('show')) { showAbout(false); return true; } if (garage.isOpen) { garage.close(); return true; } return false; } });
 
 // günlük giriş ödülü
 const login = checkLogin(saveData);
@@ -338,7 +408,7 @@ if (login) {
   document.getElementById('lDay')!.textContent = L(`${saveData.loginStreak}. gün · seri devam ettikçe ödül büyür`, `Day ${saveData.loginStreak} · the reward grows as your streak continues`);
   document.getElementById('lAmt')!.textContent = `₺${num(login.reward)}`;
   const take = async (mult: number) => {
-    el.classList.remove('show');
+    el.classList.remove('show'); hold('login', false);
     if (mult === 2 && !(await rewarded(L('Giriş ödülü 2×', 'Login reward 2×')))) mult = 1;
     saveData.money += login.reward * mult; saveData.loginClaimed = saveData.lastLogin;
     writeSave(saveData); ui.wallet(saveData); sound.cash();
@@ -347,15 +417,27 @@ if (login) {
   const dbl = document.getElementById('lDouble')!;
   dbl.textContent = saveData.noAds ? L('2× al', 'Take 2×') : L('📺 2× al', '📺 Take 2×');
   dbl.onclick = () => take(2);
-  el.classList.add('show');
+  if (saveData.trips > 0 || coachSeen()) { el.classList.add('show'); hold('login', true); }
+  else showCoach(() => { el.classList.add('show'); hold('login', true); });
+}
+function coachSeen() { return localStorage.getItem('coach') === '1'; }
+/** İlk açılış: oyunun üç adımı. */
+function showCoach(then: () => void) {
+  const row = (i: string, t: string) => `<div class="cRow"><span>${i}</span><div>${t}</div></div>`;
+  ask(`<div class="cT">${L('Direksiyon sende!', 'You take the wheel!')}</div>`
+    + row('🎮', TOUCH ? L('Solda yön, sağda <b>gaz</b> ve <b>fren</b>. Durunca fren geri vites olur.', 'Steer on the left, <b>gas</b> and <b>brake</b> on the right. Hold brake to reverse.') : L('<b>WASD</b> ya da ok tuşlarıyla sür.', 'Drive with <b>WASD</b> or the arrow keys.'))
+    + row('📞', L('Çağrı gelince kabul et, <b>sarı çizgiyi</b> izle.', 'Accept a call and follow the <b>yellow line</b>.'))
+    + row('🧍', L('Işık sütununda <b>tamamen dur</b>, yolcu binsin.', '<b>Stop completely</b> at the light beam to pick up.')),
+    [{ label: L('Başla', "Let's go"), value: 'ok', primary: true }]).then(() => { localStorage.setItem('coach', '1'); then(); });
 }
 
 // geri çağırma bildirimi: uygulama arka plana geçince yarına bir hatırlatma kur
-addEventListener('visibilitychange', () => {
+document.addEventListener('visibilitychange', () => {
+  sound.setBackground(document.hidden); if (document.hidden) writeSave(saveData);
   if (document.visibilityState === 'hidden') {
     const spots = manifest.pois.filter(p => ['carsi', 'muze', 'kale', 'avm'].includes(p.type));
     const p = spots[Math.floor(Math.random() * spots.length)];
-    notify.scheduleComeback(L(`${p?.name ?? 'Şehirde'}'nda yolcu bekliyor`, `A passenger is waiting${p?.name ? ` at ${p.name}` : ''}`), 22);
+    notify.scheduleComeback(L(p?.name ? `Yolcu bekliyor: ${p.name}` : 'Şehirde yolcu bekliyor', `A passenger is waiting${p?.name ? ` at ${p.name}` : ''}`), 22);
   } else notify.cancelAll();
 });
 
@@ -374,7 +456,7 @@ let crashSeen = 0;
 const stations: FuelStation[] = (manifest as unknown as { fuel?: FuelStation[] }).fuel ?? [];
 const fuel = new Fuel(car, () => saveData.fuel, l => { saveData.fuel = l; });
 const fuelBtn = document.getElementById('fuelBtn')!;
-let fuelNav: FuelStation | null = null, fuelRouteT = 0, fuelSaveT = 0, fuelWarned = false, fuelAsked: FuelStation | null = null, fuelCheckT = 0;
+let fuelNav: FuelStation | null = null, fuelRouteT = 0, fuelSaveT = 0, fuelWarned = false, fuelAsked: FuelStation | null = null, fuelCheckT = 0, emptyNav = false;
 const missionBusy = () => ['pickup', 'boarding', 'dropoff'].includes(missions.phase);
 function startFuelNav() {
   const n = nearestStation(stations, car.x, car.y);
@@ -391,22 +473,20 @@ async function refuelAt(st: FuelStation) {
   fuelAsked = st;
   const q = fuel.quote(saveData.money);
   if (q.need < 0.5) { ui.toast(L('Depo zaten dolu', 'Tank is already full')); return; }
-  paused = true; missions.paused = true;
   const full = Math.round(q.need * PRICE_PER_L);
   const canFull = saveData.money >= full;
   const btns = [{ label: L('Vazgeç', 'Cancel'), value: 'no' }];
   if (q.liters >= 0.5) btns.push({ label: canFull ? L(`Doldur · ₺${num(full)}`, `Fill up · ₺${num(full)}`) : L(`₺${num(q.cost)} kadar al`, `Buy ₺${num(q.cost)} worth`), value: 'buy', primary: true } as never);
-  if (!canFull && !saveData.noAds) btns.push({ label: L('📺 10 L hediye', '📺 10 L free'), value: 'ad' });
-  const v = await modal(L(`<b>⛽ ${st.name}</b><p>Depo %${Math.round(fuel.ratio * 100)} · ${q.need.toFixed(1)} L eksik<br>
+  if (!canFull) btns.push({ label: saveData.noAds ? L('🎁 10 L hediye', '🎁 10 L free') : L('📺 10 L hediye', '📺 10 L free'), value: 'ad' });
+  const v = await ask(L(`<b>⛽ ${st.name}</b><p>Depo %${Math.round(fuel.ratio * 100)} · ${q.need.toFixed(1)} L eksik<br>
     Benzin ₺${PRICE_PER_L.toFixed(2).replace('.', ',')}/L · tam depo ${TANK_L} L ≈ 500 km</p>`, `<b>⛽ ${st.name}</b><p>Tank ${Math.round(fuel.ratio * 100)}% · ${q.need.toFixed(1)} L missing<br>
     Fuel ₺${PRICE_PER_L.toFixed(2)}/L · full tank ${TANK_L} L ≈ 500 km</p>`), btns);
-  paused = garage.isOpen; missions.paused = paused;
   if (v === 'buy') {
     saveData.money -= canFull ? full : q.cost; fuel.add(canFull ? q.need : q.liters);
     ui.toast(L(`Depo %${Math.round(fuel.ratio * 100)} · ${Math.round(fuel.rangeKm)} km menzil`, `Tank ${Math.round(fuel.ratio * 100)}% · ${Math.round(fuel.rangeKm)} km range`)); sound.cash();
   } else if (v === 'ad' && await rewarded(L('10 L yakıt', '10 L fuel'))) { fuel.add(10); ui.toast(L('+10 L yakıt', '+10 L fuel')); }
   writeSave(saveData); ui.wallet(saveData);
-  if (fuel.ratio > LOW) { stopFuelNav(); fuelWarned = false; }
+  if (fuel.ratio > LOW) { stopFuelNav(); fuelWarned = emptyNav = false; }
 }
 function updateFuel(dt: number) {
   fuelSaveT -= dt; if (fuelSaveT <= 0) { writeSave(saveData); fuelSaveT = 15; }
@@ -414,7 +494,7 @@ function updateFuel(dt: number) {
   fuelBtn.classList.toggle('show', low || !!fuelNav);
   fuelBtn.classList.toggle('nav', !!fuelNav);
   if (low && !fuelWarned) { fuelWarned = true; ui.toast(fuel.empty ? L('Yakıt bitti! Yedekle petrole git', 'Out of fuel! Limp to a gas station') : L(`Yakıt azaldı · ${Math.round(fuel.rangeKm)} km menzil`, `Low fuel · ${Math.round(fuel.rangeKm)} km range`)); buzz(ImpactStyle.Medium); }
-  if (fuel.empty && !fuelNav && !missionBusy()) startFuelNav();
+  if (fuel.empty && !emptyNav && !fuelNav && !missionBusy()) { emptyNav = true; startFuelNav(); } // bir kez; oyuncu iptal edebilir
   if (fuelNav) {
     fuelRouteT -= dt;
     if (fuelRouteT <= 0) { const r = router.route(car.x, car.y, fuelNav.node, car.heading); gps.set(r?.pts ?? null, 0, { x: car.x, y: car.y }); fuelRouteT = 1.5; }
@@ -430,7 +510,7 @@ function updateFuel(dt: number) {
   }
 }
 addEventListener('keydown', e => {
-  if (e.repeat) return;
+  if (e.repeat || (e.target as HTMLElement).tagName === 'INPUT') return;
   if (e.code === 'KeyE' || e.code === 'Enter') missions.accept();
   if (e.code === 'KeyQ') missions.decline();
   if (e.code === 'KeyX') (document.getElementById('mEnd') as HTMLButtonElement).click();
@@ -538,6 +618,10 @@ function updateCamera(dt: number) {
   camera.position.copy(camPos);
   if (shake > 0) { camera.position.x += (Math.random() - 0.5) * shake * 0.5; camera.position.y += (Math.random() - 0.5) * shake * 0.3; shake = Math.max(0, shake - dt * 2.5); }
   camera.lookAt(camLook);
+  if (import.meta.env.DEV && dbg.free) { // [yan, yükseklik, ileri] araç ekseninde: konum + bakış
+    const at = (v: number[]) => { const f = [Math.cos(rH), -Math.sin(rH)]; return tmp.set(cp.x + f[0] * v[2] + f[1] * v[0], cp.y + v[1], cp.z + f[1] * v[2] - f[0] * v[0]); };
+    camera.position.copy(at(dbg.free)); camera.lookAt(at(dbg.free.slice(3)));
+  }
   // hız hissi: görüş açısı hızla genişler
   const fov = camMode === 'chase' ? 58 + Math.min(14, car.kmh * 0.12) : camMode === 'cockpit' ? 70 + Math.min(8, car.kmh * 0.06) : 55;
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 3); camera.updateProjectionMatrix(); }
@@ -557,7 +641,29 @@ addEventListener('resize', () => {
 
 // ---------------------------------------------------------------- döngü
 const clockEl = document.getElementById('clock')!;
+let resT = -8, resN = 0; // ilk 8 sn karo yükleniyor: ölçme
+/** 3 sn'lik ortalama 45 FPS altındaysa çözünürlüğü bir kademe düşür (en az 1×). */
+function adaptRes(dt: number) {
+  if (!input.isTouch || (pxr <= 1 && !sun.castShadow) || dt >= 0.1) return;
+  resT += dt; if (resT > 0) resN++;
+  if (resT < 3) return;
+  if (resN / resT < 45) {
+    if (pxr > 1) { pxr = Math.max(1, pxr - 0.25); renderer.setPixelRatio(pxr); }
+    else if (!HIGH) { sun.castShadow = false; try { localStorage.setItem('noShadow', '1'); } catch { /* */ } }
+  }
+  resT = resN = 0;
+}
+/** Cihaz denemesi derlemesi: her 5 sn'de akıcılığı konsola yazar (devicectl --console ile okunur). */
+const perf = { t: 0, n: 0, worst: 0, slow: 0 };
+function perfLog(dt: number) {
+  perf.t += dt; perf.n++; perf.worst = Math.max(perf.worst, dt); if (dt > 0.034) perf.slow++;
+  if (perf.t < 5) return;
+  console.log(`AKICILIK ${(perf.n / perf.t).toFixed(1)} fps · en uzun ${(perf.worst * 1000).toFixed(0)} ms · >34ms ${perf.slow} · px ${pxr} · gölge ${sun.castShadow} · ${renderer.info.render.calls} çizim · ${Math.round(renderer.info.render.triangles / 1000)}k üçgen · ${Math.round(car.kmh)} km/s · ${ready ? 'oyun' : 'yükleme'}`);
+  perf.t = perf.n = perf.worst = perf.slow = 0;
+}
 const STEP = 1 / 60;
+const sunRot = new THREE.Matrix4(), sunInv = new THREE.Matrix4(), sunO = new THREE.Vector3(), sunUp = new THREE.Vector3(0, 1, 0);
+let loadT = 0, loadErr = false;
 let acc = 0, last = performance.now(), tileTimer = 0, ready = false, minimapT = 0;
 // fizik 60 Hz sabit adımla, çizim ekran hızında: iki adım arası ara-değerleme (kare kare görünmesin)
 let prevX = car.x, prevY = car.y, prevZ = carAlt(), prevH = car.heading, rH = car.heading, camH = car.heading;
@@ -567,12 +673,14 @@ tiles.update(car.x, car.y);
 
 renderer.setAnimationLoop(() => {
   const now = performance.now();
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const rawDt = (now - last) / 1000, dt = Math.min(0.1, rawDt); last = now;
 
   if (!ready) {
     // başlangıç karoları gelene kadar bekle
     const T = manifest.tileSize, k = `${Math.floor(car.x / T)}_${Math.floor(car.y / T)}`;
-    loadingEl.textContent = `${L('Şehir yükleniyor…', 'Loading city…')} ${tiles.tiles.size} ${L('karo', 'tiles')}${tiles.lastError ? " · " + tiles.lastError : ""}`;
+    loadT += dt;
+    if (loadT > 25 && tiles.lastError) { if (!loadErr) { loadErr = true; console.error('karo', tiles.lastError); showLoadError(); } }
+    else { const pct = Math.min(99, Math.round(tiles.tiles.size / Math.max(1, tiles.tiles.size + tiles.loadingCount - 11) * 100)); loadingEl.textContent = `${chosen.entry.name} · ${L(`yükleniyor %${pct}`, `loading ${pct}%`)}`; }
     if (tiles.tiles.has(k) && tiles.loadingCount < 12) { ready = true; loadingEl.style.display = 'none'; }
   }
 
@@ -621,14 +729,23 @@ renderer.setAnimationLoop(() => {
   gps.update(taxi.position.x, -taxi.position.z, car.z); // rota çizgisi her karede aracın çizilen konumundan
   updateCamera(dt);
   sky.update(dt);
-  tiles.setNight(sky.night);
+  tiles.setNight(sky.night); if (!paused) tiles.time.value += dt;
   headlight.intensity = sky.night * 60;
-  beamMat.opacity = sky.night * 0.16;
-  traffic.lightMat.color.set(sky.night > 0.3 ? '#fff6c0' : '#d8d8cc');
-  sound.update(car.speed, input.throttle, input.handbrake && car.kmh > 15 ? 1 : Math.min(1, Math.abs(car.steer) * car.kmh / 60) * 0.6, sky.night);
+  beamMat.opacity = sky.night * 0.4;
+  traffic.setLights(sky.night > 0.3); (taxi.userData.head as { color: THREE.Color } | undefined)?.color.set(sky.night > 0.3 ? '#fff0c0' : '#000');
+  if (!paused && ready) adaptRes(dt);
+  if (import.meta.env.VITE_DEVICE_TEST === '1') perfLog(rawDt);
+  if (paused) sound.update(0, 0, 0, sky.night); else sound.update(car.speed, input.throttle, input.handbrake && car.kmh > 15 ? 1 : Math.min(1, Math.abs(car.steer) * car.kmh / 60) * 0.6, sky.night);
   clockEl.textContent = sky.clock;
-  sun.position.copy(taxi.position).addScaledVector(sky.sunDir, 300);
+  // gölge haritası dünyaya kilitli adımlarla ilerler: sürerken gölge kenarları titremesin
   sun.target.position.copy(taxi.position);
+  if (SHADOWS) {
+    const f = SHADOW_R * 0.45; sun.target.position.x += Math.cos(camH) * f; sun.target.position.z -= Math.sin(camH) * f; // kameranın baktığı yön öncelikli
+    sunRot.lookAt(sky.sunDir, sunO, sunUp); sunInv.copy(sunRot).invert();
+    const px = 2 * SHADOW_R / SHADOW_PX, t = sun.target.position.applyMatrix4(sunInv);
+    t.x = Math.round(t.x / px) * px; t.y = Math.round(t.y / px) * px; t.applyMatrix4(sunRot);
+  }
+  sun.position.copy(sun.target.position).addScaledVector(sky.sunDir, 300);
   ground.position.set(Math.round(car.x / 50) * 50, hasTerrain() ? heightAt(car.x, car.y) - 6 : 0, -Math.round(car.y / 50) * 50);
 
   let hidden = noJob;
@@ -640,11 +757,11 @@ renderer.setAnimationLoop(() => {
   if (areaChanged || streetT <= 0) {
     streetT = 0.5;
     const st = streetAt(car.x, car.y, 18);
-    const area = [locator.mahalle && `${locator.mahalle} Mah.`, locator.ilce].filter(Boolean).join(' · ');
+    const area = [locator.mahalle && L(`${locator.mahalle} Mah.`, locator.mahalle), locator.ilce].filter(Boolean).join(' · ');
     const html = st || area ? `<b>${st || locator.mahalle || locator.ilce}</b>${st && area ? `<small>${area}</small>` : !st && locator.mahalle && locator.ilce ? `<small>${locator.ilce}</small>` : ''}` : '';
     if (html !== whereEl.innerHTML) whereEl.innerHTML = html;
     whereEl.classList.toggle('show', !!html);
-    if (areaChanged && locator.mahalle && locator.mahalle !== prevMah && ready) {
+    if (areaChanged && locator.mahalle && locator.mahalle !== prevMah && ready && !paused && missions.phase !== 'offer' && missions.phase !== 'done') {
       // yeni mahalleye girince büyük karşılama yazısı
       bannerEl.innerHTML = `<small>${locator.ilce || manifest.name}</small>${locator.mahalle}<em>${L('MAHALLESİ', 'NEIGHBORHOOD')}</em>`;
       bannerEl.classList.remove('show'); void bannerEl.offsetWidth; bannerEl.classList.add('show');
@@ -666,7 +783,7 @@ Object.assign(window, { __game: { car, tiles, renderer, camera, missions, router
 
 // ---------------------------------------------------------------- geliştirme: mağaza çekimi (yalnız DEV)
 // window.__dbg ile kamera, görev, saat ve otomatik sürüş kontrol edilir (scripts/shots.mjs).
-const dbg = { auto: false, rail: false, speed: 11, route: null as import('./game/router').Route | null, idx: 0, s: 0, h: NaN };
+const dbg = { auto: false, rail: false, speed: 11, route: null as import('./game/router').Route | null, idx: 0, s: 0, h: NaN, free: null as number[] | null };
 /** Ray modu: araç rotanın üstünde birebir ilerler (video çekimi için). */
 function railStep(rt: import('./game/router').Route, dt: number) {
   const at = (s: number) => { s = Math.max(0, Math.min(rt.length, s)); let i = 1; while (i < rt.cum.length - 1 && rt.cum[i] < s) i++;
@@ -711,7 +828,7 @@ function autopilot(dt: number) {
   const want = dbg.speed * (1 - Math.min(0.6, Math.abs(d)));
   input.throttle = car.speed < want ? 0.8 : 0; input.brake = car.speed > want + 2 ? 0.6 : 0; input.handbrake = false;
 }
-if (import.meta.env.DEV) Object.assign(window, { __dbg: {
+if (import.meta.env.DEV) Object.assign(window, { __dbg: { tiles, renderer, scene, camera, traffic, labels,
   dbg, missions, car, sky, garage, ui, input, fuel, saveData,
   cam(m: typeof camMode) { camMode = m; setCockpit(m === 'cockpit'); camera.up.set(0, 1, 0); snapCam = true; },
   offer() { (missions as unknown as { timer: number }).timer = 0; },

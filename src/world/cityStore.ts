@@ -56,9 +56,9 @@ export async function downloadCity(slug: string, c: CityEntry, onProgress: (done
   if (old !== undefined && old < c.version) await removeCity(slug, c); // eski sürümü temizle
   const mres = await fetch(base + 'manifest.json', { cache: 'no-cache', signal });
   if (!mres.ok) throw new Error(`manifest ${mres.status}`);
-  const manifest = await mres.clone().json() as { tiles: [number, number][] };
+  const manifest = await mres.clone().json() as { tiles: [number, number][]; terrain?: string };
   await cache.put(base + 'manifest.json', mres);
-  const urls = [base + 'graph.bin', ...manifest.tiles.map(([x, y]) => `${base}tiles/${x}_${y}.bin`)];
+  const urls = [base + 'graph.bin', ...(manifest.terrain ? [base + manifest.terrain] : []), ...manifest.tiles.map(([x, y]) => `${base}tiles/${x}_${y}.bin`)];
   let done = 0, i = 0;
   const total = urls.length;
   onProgress(0, total);

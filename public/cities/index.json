@@ -30,7 +30,7 @@
    "files": 983,
    "tiles": 980,
    "pois": 4876,
-   "bundled": false,
+   "bundled": true,
    "open": true
   },
   "ankara": {
@@ -41,7 +41,7 @@
    "files": 3397,
    "tiles": 3394,
    "pois": 2385,
-   "bundled": false,
+   "bundled": true,
    "open": true
   },
   "izmir": {
@@ -52,7 +52,7 @@
    "files": 2170,
    "tiles": 2167,
    "pois": 1665,
-   "bundled": false,
+   "bundled": true,
    "open": true
   },
   "adana": {

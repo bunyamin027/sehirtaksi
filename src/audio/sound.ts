@@ -7,14 +7,17 @@ export class Sound {
   private eng?: { o1: OscillatorNode; o2: OscillatorNode; f: BiquadFilterNode; g: GainNode };
   private amb?: GainNode;
   private skid?: GainNode;
-  muted = false;
+  /** oyuncunun tercihi (kalıcı) */
+  muted = (() => { try { return localStorage.getItem('muted') === '1'; } catch { return false; } })();
+  private hush = false; // geçici: reklam
 
   unlock() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    // iOS: reklam ya da aramadan sonra durum 'interrupted' olur
+    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); return; }
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
     const ctx = (this.ctx = new AC());
-    this.master = ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.6; this.master.connect(ctx.destination);
+    this.master = ctx.createGain(); this.master.gain.value = this.muted || this.hush ? 0 : 0.6; this.master.connect(ctx.destination);
 
     // motor: iki testere dişi + alçak geçiren süzgeç
     const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -49,7 +52,16 @@ export class Sound {
 
   setMuted(m: boolean) {
     this.muted = m;
-    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : 0.6, this.ctx.currentTime, 0.05);
+    try { localStorage.setItem('muted', m ? '1' : '0'); } catch { /* yok say */ }
+    this.applyGain();
+  }
+  /** Reklam sırasında geçici sus; oyuncunun ses tercihini değiştirmez. */
+  setHush(h: boolean) { this.hush = h; this.applyGain(); }
+  private applyGain() { if (this.ctx) this.master.gain.setTargetAtTime(this.muted || this.hush ? 0 : 0.6, this.ctx.currentTime, 0.05); }
+  /** Uygulama arka plana geçince motor sesi sürmesin. */
+  setBackground(hidden: boolean) {
+    if (!this.ctx) return;
+    (hidden ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
   }
 
   /** Her kare: hız (m/sn), gaz (0..1), kayma (0..1), gece (ortam sesini kısar). */
