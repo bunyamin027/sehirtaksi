@@ -99,9 +99,16 @@ class NativeAds implements Ads {
     const { AdMob, AdmobConsentStatus } = await import('@capacitor-community/admob');
     // iOS: önce izleme izni (ATT), sonra AB/İngiltere için Google UMP onay formu (gerekiyorsa)
     if (IS_IOS) {
-      await AdMob.requestTrackingAuthorization().catch(() => {});
-      const st = await AdMob.trackingAuthorizationStatus().catch(() => ({ status: 'denied' }));
-      this.npa = st.status !== 'authorized';
+      // iOS, uygulama henüz "active" değilken gelen isteği pencere göstermeden geri çevirir (notDetermined kalır);
+      // açılışta tam bu oluyordu. Kullanıcı yanıtlayana kadar yeniden iste.
+      const status = () => AdMob.trackingAuthorizationStatus().then(r => r.status as string, () => 'denied');
+      let st = await status();
+      for (let i = 0; st === 'notDetermined' && i < 60; i++) {
+        if (i) await new Promise(r => setTimeout(r, 500));
+        await AdMob.requestTrackingAuthorization().catch(() => {});
+        st = await status();
+      }
+      this.npa = st !== 'authorized';
     }
     // İzleme reddedildiyse: onay formu gösterme, yalnızca kişiselleştirilmemiş reklam iste
     if (!this.npa) try {
