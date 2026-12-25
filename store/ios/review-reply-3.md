@@ -9,7 +9,7 @@ Fixed in build 1.0 (5):
 - The Google Mobile Ads SDK is initialized only after the user has answered the prompt.
 - If the user selects "Ask App Not to Track", no Google consent dialog is shown and only non-personalized ads are requested.
 
-The attached screen recording was captured on a physical iPhone from a fresh install. It shows the launch, the permission request, and the flow that follows.
+The attached screen recording was captured on a physical iPhone 13 from a fresh install. It shows the app being installed, the first launch, the App Tracking Transparency request on the first screen, and the gameplay that follows. The recorded copy was built from the same source code as build 1.0 (5); the only differences are that it uses Google's test ads and writes diagnostic log lines.
 
 Best regards,
 Kahramanapp

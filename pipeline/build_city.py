@@ -19,6 +19,7 @@ import gzip
 import json
 import math
 import random
+import re
 import shutil
 import struct
 import subprocess
@@ -317,6 +318,10 @@ def run(cmd: list[str]) -> None:
     subprocess.run(cmd, check=True)
 
 
+NON_LATIN = re.compile(r"[\u0370-\u1cff\u2c00-\ud7ff]")
+BAD_NAMES = {"JESUS", "fioka te plastikes"}   # OSM'de cami olarak işaretli hatalı kayıtlar
+
+
 # ---------------------------------------------------------------- toplama
 def collect(pbf: Path, proj: Proj):
     roads = []      # (osm_id, cls, width, oneway, [node_ids], [(x,y)])
@@ -333,6 +338,9 @@ def collect(pbf: Path, proj: Proj):
     fp = osmium.FileProcessor(str(pbf)).with_areas()
 
     def add_poi(name, typ, x, y, osm):
+        # Latin dışı alfabeyle ya da bariz yanlış girilmiş adlar tabelada ve çağrıda görünmesin
+        if NON_LATIN.search(name) or name in BAD_NAMES:
+            return
         prev = pois.get(name)
         if prev is None or POI_PRIORITY.index(typ) < POI_PRIORITY.index(prev["type"]):
             pois[name] = {"name": name, "type": typ, "x": round(x, 1), "y": round(y, 1), "osm": osm}

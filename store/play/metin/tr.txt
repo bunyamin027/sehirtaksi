@@ -1,0 +1,37 @@
+[AD]
+Şehir Taksi: Türk Taksi Oyunu
+[KISA]
+Türkiye haritalı taksi simülatörü: gerçek şehirlerde araba sür, yolcu taşı.
+[TAM]
+Şehir Taksi, gerçek Türkiye haritasında geçen bir 3D taksi oyunu. İstanbul, Ankara, İzmir ve Gaziantep'in gerçek sokaklarında direksiyona geç, yolcu taşı, taksi filonu kur.
+
+Haritalar hayal ürünü değil: caddeler, tek yönler, meydanlar ve binaların yerleri gerçek harita verisinden geliyor. Bildiğin yolu burada da bulursun.
+
+🗺️ TÜRKİYE HARİTALI 4 ŞEHİR
+• İstanbul: Galata Kulesi, Ayasofya, Dolmabahçe Sarayı
+• Ankara: Anıtkabir, Ankara Kalesi, Esenboğa Havalimanı
+• İzmir: Saat Kulesi, Kadifekale, Asansör
+• Gaziantep: Gaziantep Kalesi, Zeugma Mozaik Müzesi, Bakırcılar Çarşısı
+Dört şehirde 9.000'den fazla gerçek yolcu noktası var. Şehirler oyunla birlikte gelir: internetsiz de oynayabilirsin, bağlantı yalnızca reklam ve satın alma için gerekir.
+
+🚕 GERÇEK TAKSİ ŞOFÖRÜ GİBİ ÇALIŞ
+Çağrıyı kabul et, GPS çizgisini izle, yolcuyu al ve hedefe götür. Zamanında ve hasarsız sür, yıldızını ve kazancını artır. Acil, VIP ve havalimanı yolculukları daha çok kazandırır. Yakıtını da takip et: depo azalınca en yakın benzinliğe uğra.
+
+🔧 GARAJINI KUR
+Klasik sarı taksiden dolmuş vana, SUV'dan elektrikliye 8 araç seni bekliyor. Boya ve kaplama seç, motoru ve frenleri güçlendir. Günlük görevler ve giriş ödülleriyle daha hızlı ilerle.
+
+🌆 YAŞAYAN ŞEHİR
+Akan trafik, kaldırımda yayalar, yokuşlar, gece ve gündüz. Gece tarifesinde kazancın artar.
+
+🎮 KOLAY KONTROL
+Dokunmatik yön tuşları, gaz ve fren. Takip, kokpit ve kuşbakışı olmak üzere üç kamera. Telefonuna göre yüksek ya da düşük grafik ayarı.
+
+Araba sürme oyunlarını ve simülasyonu seviyorsan, kendi şehrinde taksi şoförü olmayı dene.
+
+Oyun Türkçe ve İngilizce oynanır. Reklam ve isteğe bağlı satın alma içerir.
+Harita verisi © OpenStreetMap katkıcıları (ODbL).
+[YENİLİKLER]
+• İstanbul, Ankara ve İzmir artık oyunun içinde
+• Yenilenen grafikler: taksiler, binalar, ağaçlar, ışık ve gölgeler
+• Daha okunaklı çağrı kartı
+• Hatalı yer adları düzeltildi

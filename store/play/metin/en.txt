@@ -1,0 +1,37 @@
+[AD]
+City Taxi Simulator: Turkey
+[KISA]
+Real map driving game: be a taxi driver in Istanbul, Ankara, Izmir and more.
+[TAM]
+City Taxi is a 3D taxi simulator set on real maps of Turkey. Take the wheel in Istanbul, Ankara, Izmir and Gaziantep, pick up passengers and build your own cab garage.
+
+These cities are not made up: the streets, one-way roads, squares and building locations come from real map data. If you know the way in real life, you know it here too.
+
+🗺️ 4 REAL TURKISH CITIES
+• Istanbul: Galata Tower, Hagia Sophia, Dolmabahçe Palace
+• Ankara: Anıtkabir, Ankara Castle, Esenboğa Airport
+• Izmir: Clock Tower, Kadifekale, the historic Elevator
+• Gaziantep: Gaziantep Castle, Zeugma Mosaic Museum, Coppersmiths' Bazaar
+More than 9,000 real pickup points across four cities. All of them come with the game, so you can play offline. A connection is only needed for ads and purchases.
+
+🚕 WORK LIKE A REAL TAXI DRIVER
+Accept a call, follow the GPS line, pick up your passenger and reach the destination. Drive on time and without damage to raise your stars and your earnings. Urgent, VIP and airport rides pay more. Watch your fuel too, and stop at a gas station when the tank runs low.
+
+🔧 BUILD YOUR GARAGE
+Choose from 8 vehicles, from the classic yellow cab to a shuttle van, an SUV and an electric car. Pick paint and liveries, upgrade the engine and brakes. Daily tasks and login rewards help you move faster.
+
+🌆 A LIVING CITY
+Flowing traffic, pedestrians, steep hills, day and night. Night fares pay extra.
+
+🎮 EASY CONTROLS
+Touch steering, gas and brake. Three cameras: chase, cockpit and top-down. High or low graphics to suit your phone.
+
+If you enjoy city driving games and car simulators, try a shift as a taxi driver in Turkey.
+
+Play in English or Turkish. Contains ads and optional in-app purchases.
+Map data © OpenStreetMap contributors (ODbL).
+[YENİLİKLER]
+• Istanbul, Ankara and Izmir are now built into the game
+• New graphics: cabs, buildings, trees, light and shadows
+• Clearer passenger call card
+• Fixed wrong place names
